@@ -20,14 +20,16 @@ import androidx.compose.ui.util.lerp
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.collectLatest
 
-/** 装饰动画步进：约 30fps，与刷新率无关；屏幕低于 30Hz 时随屏逐帧推进，不再二次降频。 */
-internal const val DecorativeStepNanos = 1_000_000_000L / 30
+/** 装饰动画周期常量。 */
 internal const val PulsePeriodMs = 1_640
 
 /**
- * 窗口内共享的装饰动画时钟。任一节点失效都会让整个窗口重绘，因此呼吸、扫光等运行期循环动画共用一个帧源：
- * 有订阅者时单个帧循环按帧时钟差值累计（随系统动画时长缩放），每跨过一个步进才发布新值，所有订阅者同帧失效；
+ * 窗口内共享的装饰动画时钟。呼吸、扫光等运行期循环动画共用一个帧源：
+ * 有订阅者时单个帧循环按帧时钟差值累计（随系统动画时长缩放），逐帧发布新值，所有订阅者同帧失效；
  * 无订阅者即停表。系统移除动画（缩放为 0）时 [timeNanos] 为 null，订阅方显示静态值。
+ *
+ * 注：上游 4.0.2 曾把发布步进量化为 30fps 以省重绘，但在 60/120Hz 屏上呼吸/打字点/扫光会明显变顿，
+ * 这里改回逐帧推进（与原 rememberInfiniteTransition 行为一致），读取方仍只在绘制阶段读相位。
  */
 @Stable
 internal class SteppedAnimationClock {
@@ -60,8 +62,8 @@ internal class SteppedAnimationClock {
                 val frame = withInfiniteAnimationFrameNanos { it }
                 elapsedNanos += ((frame - lastFrame).coerceAtLeast(0L) / scale).toLong()
                 lastFrame = frame
-                // 同一步进内写入相同值不会使读取方失效
-                timeNanos = elapsedNanos - elapsedNanos % DecorativeStepNanos
+                // 逐帧发布：保证动画与屏幕刷新率一致，避免 30fps 步进带来的顿挫感
+                timeNanos = elapsedNanos
             }
         }
     }
