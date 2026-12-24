@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.model.AgentMessage
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AgentProviderClient
 import io.github.mangi.eta.agent.model.provider.AssistantBlockKind
@@ -21,8 +22,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
-import org.json.JSONArray
-import org.json.JSONObject
 
 /** 输入优化失败的原因码；调用方按码决定是否给出重试引导。 */
 internal enum class InputOptimizeErrorCode {
@@ -158,7 +157,6 @@ internal class InputOptimizer(
                 ProviderRequest(
                     config = config,
                     messages = messages,
-                    tools = JSONArray(),
                     purpose = ProviderRequestPurpose.INPUT_OPTIMIZE,
                 ),
                 controller,
@@ -181,7 +179,7 @@ internal class InputOptimizer(
                     AppStrings.get(R.string.input_optimize_error_protocol, "模型返回内容不符合预期，请重试"),
                 )
             }
-            response.assistantMessage.optString("content")
+            response.assistantMessage.textContent
         }
         try {
             work.await()
@@ -294,9 +292,10 @@ internal class InputOptimizer(
             draft: String,
             mode: InputOptimizeMode,
             escalated: Boolean = false,
-        ): JSONArray = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", systemPrompt(mode)))
-            .put(AgentConversationCodec.userTextMessage(wrapDraft(draft, escalated)))
+        ): List<AgentMessage> = listOf(
+            AgentMessage.system(systemPrompt(mode)),
+            AgentMessage.userText(wrapDraft(draft, escalated)),
+        )
 
         fun wrapDraft(draft: String, escalated: Boolean = false): String = buildString {
             if (escalated) appendLine(ESCALATION_HINT)
@@ -328,7 +327,6 @@ internal class InputOptimizer(
                 subagentTools = false,
                 hostedWebSearchEnabled = false,
                 autoCompactionEnabled = false,
-                supportsSearchSuggestions = false,
             )
         }
 

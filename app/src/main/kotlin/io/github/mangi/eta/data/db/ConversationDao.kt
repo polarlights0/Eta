@@ -11,7 +11,7 @@ import androidx.room.Upsert
 @Dao
 internal interface ConversationDao : ChunkedTextDao {
     @Query(
-        "SELECT c.id, c.title, c.reasoning_effort, c.created_at, c.updated_at, c.model_id, c.is_pinned, " +
+        "SELECT c.id, c.title, c.reasoning_effort, c.created_at, c.updated_at, c.model_id, c.is_pinned, c.project_id, " +
             "(c.roleplay_json != '') AS has_roleplay, " +
             "m.id AS message_id, m.type AS message_type, m.tool_name, " +
             "COALESCE((SELECT substr(content, 1, 256) FROM agent_text_chunks " +
@@ -23,15 +23,27 @@ internal interface ConversationDao : ChunkedTextDao {
     )
     suspend fun conversationIndex(): List<ConversationIndexRow>
 
-    @Query("SELECT id, title, created_at, updated_at, is_pinned FROM conversations")
+    @Query("SELECT id, title, created_at, updated_at, is_pinned, project_id FROM conversations")
     suspend fun conversationIdentities(): List<ConversationIdentity>
 
-    @Query("UPDATE conversations SET title = :title, updated_at = :updatedAt, is_pinned = :isPinned WHERE id = :conversationId")
-    suspend fun updateConversationTitle(conversationId: String, title: String, updatedAt: Long, isPinned: Boolean = false)
+    @Query("SELECT project_id FROM conversations WHERE id = :conversationId")
+    suspend fun conversationProjectId(conversationId: String): String?
+
+    @Query("UPDATE conversations SET title = :title, updated_at = :updatedAt, is_pinned = :isPinned, project_id = :projectId WHERE id = :conversationId")
+    suspend fun updateConversationTitle(
+        conversationId: String,
+        title: String,
+        updatedAt: Long,
+        isPinned: Boolean = false,
+        projectId: String? = null,
+    )
+
+    @Query("UPDATE conversations SET project_id = :projectId WHERE id IN (:conversationIds)")
+    suspend fun updateConversationProjects(conversationIds: List<String>, projectId: String?)
 
     @Query(
         "SELECT id, title, thinking_enabled, reasoning_effort, " +
-            "applied_runtime_run_ids_json, roleplay_json, revisions_json, created_at, updated_at, model_id, is_pinned " +
+            "applied_runtime_run_ids_json, roleplay_json, revisions_json, created_at, updated_at, model_id, is_pinned, project_id " +
             "FROM conversations WHERE id = :conversationId"
     )
     suspend fun conversationMetadataRow(conversationId: String): ConversationMetadata?
@@ -42,7 +54,7 @@ internal interface ConversationDao : ChunkedTextDao {
 
     @Query(
         "SELECT id, title, thinking_enabled, reasoning_effort, " +
-            "applied_runtime_run_ids_json, roleplay_json, revisions_json, created_at, updated_at, model_id, is_pinned " +
+            "applied_runtime_run_ids_json, roleplay_json, revisions_json, created_at, updated_at, model_id, is_pinned, project_id " +
             "FROM conversations ORDER BY updated_at DESC"
     )
     suspend fun conversationMetadataRows(): List<ConversationMetadata>
@@ -52,7 +64,7 @@ internal interface ConversationDao : ChunkedTextDao {
 
     @Query(
         "SELECT id, title, thinking_enabled, reasoning_effort, " +
-            "applied_runtime_run_ids_json, roleplay_json, revisions_json, created_at, updated_at, model_id, is_pinned " +
+            "applied_runtime_run_ids_json, roleplay_json, revisions_json, created_at, updated_at, model_id, is_pinned, project_id " +
             "FROM conversations ORDER BY updated_at DESC LIMIT :limit OFFSET :offset"
     )
     suspend fun conversationMetadataPage(limit: Int, offset: Int): List<ConversationMetadata>
@@ -151,6 +163,40 @@ internal interface ConversationDao : ChunkedTextDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM conversation_messages WHERE conversation_id = :conversationId AND sort_index < :before)")
     suspend fun hasMessagesBefore(conversationId: String, before: Int): Boolean
+
+    @Query(
+        "SELECT id, sort_index, type, " +
+            "CASE " +
+            "WHEN type = 'system_notice' THEN content " +
+            "WHEN type = 'tool' AND tool_name = 'subagent' AND input_tokens IS NULL AND output_tokens IS NULL AND cached_tokens IS NULL THEN content " +
+            "ELSE '' " +
+            "END AS content, " +
+            "tool_name, " +
+            "CASE WHEN type = 'system_notice' THEN result_summary ELSE NULL END AS result_summary, " +
+            "CASE WHEN type = 'system_notice' AND content = 'context_compaction' THEN arguments_summary ELSE NULL END AS compaction_payload, " +
+            "context_tokens, input_tokens, output_tokens, reasoning_tokens, " +
+            "cached_tokens, cache_write_tokens, compaction_archive_id, " +
+            "step_count, llm_ms, tool_ms, ttft_ms, ttft_steps, decode_ms, decode_tokens " +
+            "FROM conversation_messages " +
+            "WHERE conversation_id = :conversationId AND sort_index > :after AND sort_index < :before " +
+            "AND (" +
+            "type = 'system_notice' " +
+            "OR (type = 'tool' AND tool_name = 'subagent') " +
+            "OR (type = 'assistant' AND (" +
+            "context_tokens IS NOT NULL OR input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR " +
+            "reasoning_tokens IS NOT NULL OR cached_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL OR " +
+            "step_count IS NOT NULL OR llm_ms IS NOT NULL OR tool_ms IS NOT NULL OR " +
+            "ttft_ms IS NOT NULL OR decode_ms IS NOT NULL" +
+            "))" +
+            ") " +
+            "ORDER BY sort_index ASC LIMIT :limit",
+    )
+    suspend fun statsRowsPage(
+        conversationId: String,
+        after: Int,
+        before: Int,
+        limit: Int,
+    ): List<ConversationStatsRow>
 
     @Query("SELECT COALESCE(MAX(sort_index) + 1, 0) FROM conversation_messages WHERE conversation_id = :conversationId")
     suspend fun nextMessageIndex(conversationId: String): Int

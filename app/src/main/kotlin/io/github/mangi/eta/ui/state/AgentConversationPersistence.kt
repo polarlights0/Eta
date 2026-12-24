@@ -36,13 +36,14 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
         branchId: String,
         title: String,
         now: Long,
+        projectId: String? = null,
     ): AgentChatHomeUiState = mutex.withLock {
         val database = EtaDatabase.get(context)
         val state = database.withTransaction {
             ConversationBranchRepository.create(database, sourceId, targetMessageId, branchId, title, now)
             checkNotNull(AgentConversationStore.loadConversation(context, branchId))
         }
-        val content = Content(state, title, now)
+        val content = Content(state, title, now, projectId = projectId)
         saved = saved + (branchId to content)
         unpublishedBranches = unpublishedBranches + (branchId to content)
         state
@@ -54,8 +55,28 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
         title: String,
         updatedAt: Long,
         isPinned: Boolean = false,
+        projectId: String? = null,
     ) = mutex.withLock {
-        saved = saved + (id to Content(state, title, updatedAt, isPinned))
+        saved = saved + (id to Content(state, title, updatedAt, isPinned, projectId))
+    }
+
+    /**
+     * 前插已持久化的不可变历史页时同步前移保存基线起点，不触碰尾部尚未落盘的流式差异。
+     * 仅在旧起点与前插区间严格连续时推进；若存在 sort_index 空洞则留给下次保存整段对齐。
+     */
+    suspend fun prependEarlierMessages(
+        id: String,
+        earlierMessages: List<AgentChatMessageUi>,
+        expectedPreviousStartIndex: Int,
+        newStartIndex: Int,
+    ) = mutex.withLock {
+        val current = saved[id] ?: return@withLock
+        if (!current.isConversationLoaded || current.messageStartIndex != expectedPreviousStartIndex) return@withLock
+        if (newStartIndex + earlierMessages.size != expectedPreviousStartIndex) return@withLock
+        saved = saved + (id to current.copy(
+            messages = earlierMessages + current.messages,
+            messageStartIndex = newStartIndex,
+        ))
     }
 
     suspend fun forgetConversation(id: String) = mutex.withLock {
@@ -64,13 +85,20 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
 
     private fun project(snapshot: AgentConversationStore.Snapshot): Map<String, Content> =
         snapshot.conversationsById.mapValues { (id, state) ->
-            Content(state, snapshot.titles[id].orEmpty(), snapshot.updatedAt[id] ?: 0L, id in snapshot.pinnedIds)
+            Content(
+                state = state,
+                title = snapshot.titles[id].orEmpty(),
+                updatedAt = snapshot.updatedAt[id] ?: 0L,
+                isPinned = id in snapshot.pinnedIds,
+                projectId = snapshot.projectIds[id],
+            )
         }
 
     internal data class Content(
         val title: String,
         val updatedAt: Long,
         val isPinned: Boolean,
+        val projectId: String?,
         val reasoningEffort: ReasoningEffort,
         val appliedRuntimeRunIds: List<String>,
         val roleplay: RoleplayBinding?,
@@ -87,8 +115,9 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
             title: String,
             updatedAt: Long,
             isPinned: Boolean = false,
+            projectId: String? = null,
         ) : this(
-            title, updatedAt, isPinned, state.reasoningEffort, state.appliedRuntimeRunIds,
+            title, updatedAt, isPinned, projectId, state.reasoningEffort, state.appliedRuntimeRunIds,
             state.roleplay, if (state.roleplay == null) RoleplayMessageState() else state.roleplayMessages,
             state.modelId, state.messages, state.history, state.journal.ifEmpty { state.history },
             state.isConversationLoaded, state.messageStartIndex,
@@ -96,6 +125,7 @@ internal class AgentConversationPersistence(initial: AgentConversationStore.Snap
 
         fun sameMetadata(other: Content): Boolean =
             title == other.title && updatedAt == other.updatedAt && isPinned == other.isPinned &&
+                projectId == other.projectId &&
                 reasoningEffort == other.reasoningEffort &&
                 appliedRuntimeRunIds == other.appliedRuntimeRunIds && roleplay == other.roleplay &&
                 roleplayMessages == other.roleplayMessages && modelId == other.modelId

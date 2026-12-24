@@ -7,7 +7,6 @@ import io.github.mangi.eta.agent.model.provider.openai.ResponsesRequestBuilder
 import io.github.mangi.eta.data.model.InputOptimizeMode
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
 import io.github.mangi.eta.data.model.ReasoningEffort
-import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,7 +40,6 @@ class InputOptimizerTest {
         deviceSensitiveActionTools = true,
         subagentTools = true,
         hostedWebSearchEnabled = true,
-        supportsSearchSuggestions = true,
         autoCompactionEnabled = true,
     )
 
@@ -59,7 +57,6 @@ class InputOptimizerTest {
         assertFalse(optimized.deviceSensitiveActionTools)
         assertFalse(optimized.subagentTools)
         assertFalse(optimized.hostedWebSearchEnabled)
-        assertFalse(optimized.supportsSearchSuggestions)
         assertFalse(optimized.autoCompactionEnabled)
     }
 
@@ -88,15 +85,13 @@ class InputOptimizerTest {
         val draft = "帮我把那个设置弄一下"
         val messages = InputOptimizer.buildMessages(draft, InputOptimizeMode.POLISH)
 
-        assertEquals(2, messages.length())
-        val system = messages.getJSONObject(0)
-        assertEquals("system", system.getString("role"))
-        assertTrue(system.getString("content").contains("输入框文本改写器"))
-        assertFalse(system.getString("content").contains("你是 Eta"))
+        assertEquals(2, messages.size)
+        val system = messages[0] as AgentMessage.System
+        assertTrue(system.content.contains("输入框文本改写器"))
+        assertFalse(system.content.contains("你是 Eta"))
 
-        val user = messages.getJSONObject(1)
-        assertEquals("user", user.getString("role"))
-        val userText = user.getString("content")
+        val user = messages[1] as AgentMessage.User
+        val userText = user.plainText()
         assertTrue(userText.startsWith("<draft>"))
         assertTrue(userText.contains(draft))
         assertTrue(userText.contains("只输出改写后的正文"))
@@ -109,7 +104,6 @@ class InputOptimizerTest {
         val request = OpenAiChatCompletionsProvider.buildRequestJson(
             config = InputOptimizer.callConfig(config()),
             messages = messages,
-            tools = JSONArray(),
             purpose = ProviderRequestPurpose.INPUT_OPTIMIZE,
         )
 
@@ -130,7 +124,6 @@ class InputOptimizerTest {
         val request = ResponsesRequestBuilder.build(
             config = optimized,
             messages = messages,
-            tools = JSONArray(),
             purpose = ProviderRequestPurpose.INPUT_OPTIMIZE,
         )
 
@@ -141,8 +134,7 @@ class InputOptimizerTest {
         // 即使有人丢掉 system 消息，兜底也必须落到空串而不是 Eta 人格。
         val fallback = ResponsesRequestBuilder.build(
             config = optimized,
-            messages = JSONArray().put(AgentConversationCodec.userTextMessage("帮我改一下")),
-            tools = JSONArray(),
+            messages = listOf(AgentMessage.userText("帮我改一下")),
             purpose = ProviderRequestPurpose.INPUT_OPTIMIZE,
         ).optString("instructions")
         assertFalse(fallback.contains("你是 Eta"))
@@ -199,7 +191,7 @@ class InputOptimizerTest {
         assertTrue(escalated.contains("<draft>"))
 
         val messages = InputOptimizer.buildMessages("帮我看看这个设置", InputOptimizeMode.POLISH, escalated = true)
-        assertTrue(messages.getJSONObject(1).getString("content").contains("原样照抄了回来"))
+        assertTrue((messages[1] as AgentMessage.User).plainText().contains("原样照抄了回来"))
     }
 
     @Test

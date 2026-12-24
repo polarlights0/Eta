@@ -55,7 +55,7 @@ internal fun List<AgentChatMessageUi>.toWorkSteps(): List<AgentWorkStep> = build
     flushRun()
 }
 
-private val UNGROUPED_TOOLS = setOf("browser_use", "subagent")
+private val UNGROUPED_TOOLS = setOf("browser_use")
 
 /** 折叠后的工作过程摘要所需计数。 */
 internal data class AgentWorkSummary(
@@ -65,7 +65,7 @@ internal data class AgentWorkSummary(
 )
 
 internal fun List<AgentChatMessageUi>.workSummary(): AgentWorkSummary = AgentWorkSummary(
-    thinkingCount = count { it is ThinkingMessageUi },
+    thinkingCount = count { it is ThinkingMessageUi && it.isVisible },
     toolCount = count { it is ToolActivityMessageUi },
     failedCount = count { it is ToolActivityMessageUi && it.status == ToolActivityStatusUi.Failed },
 )

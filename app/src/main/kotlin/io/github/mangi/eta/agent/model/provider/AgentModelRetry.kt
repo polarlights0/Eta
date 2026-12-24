@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 
 /** 重试只包围模型请求；完整响应返回前不提交历史或执行本地工具。 */
 internal class AgentModelRetry(
+    private val maxRetries: Int = MAX_RETRIES,
     private val waitBeforeRetry: (AgentRunController, Long) -> Unit = { controller, delay ->
         controller.awaitRetryDelay(delay)
     },
@@ -24,7 +25,7 @@ internal class AgentModelRetry(
         var retries = 0
         while (true) {
             controller.throwIfCancelled()
-            onEvent(AgentEvent.RoundStarted(round, request.messages.length()))
+            onEvent(AgentEvent.RoundStarted(round, request.messages.size))
             var hostedToolStarted = false
             var callbackFailed = false
             try {
@@ -46,16 +47,18 @@ internal class AgentModelRetry(
                     classified.code, false, classified.message.orEmpty(), classified,
                 )
                 if (!classified.retryable) throw classified
-                if (retries == MAX_RETRIES) {
+                val retryLimit = maxRetries.coerceAtLeast(0)
+                if (retries == retryLimit) {
+                    if (retryLimit == 0) throw classified
                     throw AgentModelFailure(
                         classified.code, false,
-                        "${classified.message} 已重试 $MAX_RETRIES 次仍未恢复，已保留此前完成的工具结果。",
+                        "${classified.message} 已重试 $retryLimit 次仍未恢复，已保留此前完成的工具结果。",
                         classified,
                     )
                 }
                 retries += 1
-                val delayMs = BASE_DELAY_MS shl (retries - 1)
-                onEvent(AgentEvent.ModelRetryScheduled(round, retries, MAX_RETRIES, delayMs.toInt(), classified.code))
+                val delayMs = minOf(BASE_DELAY_MS shl (retries - 1), MAX_DELAY_MS)
+                onEvent(AgentEvent.ModelRetryScheduled(round, retries, retryLimit, delayMs.toInt(), classified.code))
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
                 // 展示保留失败尝试，模型上下文与最终思考摘要只接纳成功尝试。
@@ -66,7 +69,8 @@ internal class AgentModelRetry(
     }
 
     companion object {
-        private const val MAX_RETRIES = 3
+        internal const val MAX_RETRIES = 8
         private const val BASE_DELAY_MS = 2_000L
+        private const val MAX_DELAY_MS = 30_000L
     }
 }

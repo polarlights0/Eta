@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +37,10 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AiWriting
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -79,7 +80,7 @@ internal fun AgentInputOptimizeButton(
             InfiniteProgressIndicator(size = ChatInputActionIconSize)
         } else {
             Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.AiWriting),
                 contentDescription = stringResource(R.string.input_optimize_button_description),
                 modifier = Modifier.size(ChatInputActionIconSize),
                 tint = tint,
@@ -123,7 +124,7 @@ internal fun AgentInputOptimizeStrip(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.AiWriting),
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
                 tint = colors.primary,
@@ -156,7 +157,7 @@ internal fun AgentInputOptimizeStrip(
                 minHeight = OptimizeStripActionHeight,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                     contentDescription = stringResource(R.string.action_close),
                     modifier = Modifier.size(16.dp),
                     tint = colors.onSurfaceVariantSummary,

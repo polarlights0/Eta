@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.ui.components.chat.AgentChatBody
 import io.github.mangi.eta.ui.components.chat.AgentConversationLoadState
+import io.github.mangi.eta.ui.components.chat.LocalCompactionHistorySummaries
+import io.github.mangi.eta.ui.components.chat.extractCompactionHistoryIndex
 import io.github.mangi.eta.ui.components.LocalRoleplayChat
 import io.github.mangi.eta.ui.components.LocalAgentBrowserSession
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
@@ -37,6 +39,9 @@ internal fun AgentHomeScreen(
     isDrawerOpen: Boolean = false,
     isBranching: Boolean = false,
     topInset: Dp = 0.dp,
+    onBrowserCompanionVisibilityChanged: (Boolean) -> Unit = {},
+    emptyContent: (@Composable (Modifier) -> Unit)? = null,
+    inputPlaceholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
@@ -52,9 +57,13 @@ internal fun AgentHomeScreen(
             val browser = remember(conversationKey) {
                 BrowserSessionRegistry.get(conversationKey ?: BrowserSessionRegistry.MANUAL_SESSION_KEY)
             }
+            val compactionHistorySummaries = remember(state.history) {
+                extractCompactionHistoryIndex(state.history)
+            }
             CompositionLocalProvider(
                 LocalRoleplayChat provides state.roleplayChatUi(),
                 LocalAgentBrowserSession provides browser,
+                LocalCompactionHistorySummaries provides compactionHistorySummaries,
             ) {
                 AgentChatBody(
                     messages = state.messages,
@@ -108,12 +117,17 @@ internal fun AgentHomeScreen(
                     },
                     onRunTraceClick = { onAction(AgentHomeAction.ExpandRunTrace) },
                     onOpenBrowser = { onAction(AgentHomeAction.OpenBrowser) },
+                    onBrowserCompanionVisibilityChanged = onBrowserCompanionVisibilityChanged,
                     hasEarlierMessages = state.hasEarlierMessages,
                     messageStartIndex = state.messageStartIndex,
+                    earlierStatsPrefix = state.earlierStatsPrefix,
+                    liveTurnUsage = state.liveTurnUsage,
                     historyLoadState = historyLoadState,
                     onLoadEarlierMessages = { onAction(AgentHomeAction.LoadEarlierMessages) },
                     onHistoryViewportChanged = { onAction(AgentHomeAction.HistoryViewportChanged(it)) },
                     isDrawerOpen = isDrawerOpen,
+                    emptyContent = emptyContent,
+                    inputPlaceholderOverride = inputPlaceholderOverride,
                     modifier = modifier,
                 )
             }

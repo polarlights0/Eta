@@ -5,6 +5,7 @@ import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.data.model.SpeechCredentials
 import io.github.mangi.eta.data.model.SpeechSettings
 import io.github.mangi.eta.data.model.TtsProvider
+import io.github.mangi.eta.data.provider.SpeechModelCatalog
 import java.util.Base64
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
@@ -26,6 +27,8 @@ internal suspend fun synthesizeSpeech(settings: SpeechSettings, credentials: Spe
         TtsProvider.MINIMAX -> return@withTimeout synthesizeMiniMax(settings.minimaxTts, credentials.minimaxTts, text, onAudio)
         TtsProvider.MIMO -> return@withTimeout synthesizeMimo(settings.mimoTts, credentials.mimoTts, text, onAudio)
         TtsProvider.DEEPSEEK -> return@withTimeout synthesizeDeepSeek(settings.deepseekTts, credentials.deepseekTts, text, onAudio)
+        TtsProvider.OPENAI_COMPATIBLE ->
+            return@withTimeout synthesizeOpenAiCompatible(settings.openaiTts, credentials.openaiTts, text, onAudio)
         TtsProvider.NONE -> throw SpeechFailure(
             SpeechErrorCode.CONFIGURATION,
             AppStrings.get(R.string.voice_i18n_tts_provider_not_selected, "请先选择语音播报服务"),
@@ -33,19 +36,18 @@ internal suspend fun synthesizeSpeech(settings: SpeechSettings, credentials: Spe
         TtsProvider.QWEN, TtsProvider.DOUBAO -> Unit
     }
     val qwen = settings.tts == TtsProvider.QWEN
-    val request = if (qwen) {
-        SpeechHttp.jsonRequest(speechBaseUrl(settings.qwenTts.endpoint()) + "/api/v1/services/aigc/multimodal-generation/generation",
-            credentials.qwenTts, JSONObject().put("model", "qwen3-tts-flash")
-                .put("input", JSONObject().put("text", text).put("voice", settings.qwenVoice).put("language_type", "Auto")))
-            .header("X-DashScope-SSE", "enable").build()
-    } else {
-        Request.Builder().url(speechBaseUrl(settings.doubaoTts.baseUrl) + "/api/v3/tts/unidirectional")
-            .doubaoHeaders(settings.doubaoTts, credentials.doubaoTts, "seed-tts-2.0")
-            .post(JSONObject().put("req_params", JSONObject().put("text", text).put("speaker", settings.doubaoVoice)
-                .put("audio_params", JSONObject().put("format", "pcm").put("sample_rate", 24000)))
-                .toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+    if (!qwen) {
+        val resolved = SpeechModelCatalog.resolveTts(settings.copy(tts = TtsProvider.DOUBAO))
+        if (SpeechModelCatalog.isDoubaoTtsV3(resolved.modelId)) {
+            return@withTimeout synthesizeDoubaoV3(settings, credentials, text, onAudio)
+        }
     }
-    SpeechHttp.read(request) { response ->
+    val request = if (qwen) {
+        qwenTtsHttpRequest(settings, credentials.qwenTts, text)
+    } else {
+        doubaoTtsHttpRequest(settings, credentials.doubaoTts, text)
+    }
+    SpeechHttp.read(request, onErrorResponse = if (qwen) null else ::parseDoubaoV2HttpError) { response ->
         val decoder = SpeechAudioStreamDecoder(qwen, onAudio)
         val source = response.body.source()
         while (!source.exhausted() && !decoder.finished) {
@@ -62,6 +64,45 @@ internal suspend fun synthesizeSpeech(settings: SpeechSettings, credentials: Spe
         }
         decoder.end()
     }
+}
+
+internal fun qwenTtsHttpRequest(settings: SpeechSettings, key: String, text: String): Request {
+    val resolved = SpeechModelCatalog.resolveTts(settings.copy(tts = TtsProvider.QWEN))
+    return SpeechHttp.jsonRequest(
+        speechBaseUrl(settings.qwenTts.endpoint()) + "/api/v1/services/aigc/multimodal-generation/generation",
+        key,
+        JSONObject()
+            .put("model", resolved.modelId)
+            .put(
+                "input",
+                JSONObject()
+                    .put("text", text)
+                    .put("voice", settings.qwenVoice.trim())
+                    .put("language_type", "Auto"),
+            ),
+    ).header("X-DashScope-SSE", "enable").build()
+}
+
+internal fun doubaoTtsHttpRequest(settings: SpeechSettings, key: String, text: String): Request {
+    val resolved = SpeechModelCatalog.resolveTts(settings.copy(tts = TtsProvider.DOUBAO))
+    if (SpeechModelCatalog.isDoubaoTtsV3(resolved.modelId)) {
+        return doubaoV3HttpRequest(settings, key, text)
+    }
+    val reqParams = JSONObject()
+        .put("text", text)
+        .put("speaker", settings.doubaoVoice.trim())
+        .put("audio_params", JSONObject().put("format", "pcm").put("sample_rate", 24000))
+    resolved.subModelId?.let { reqParams.put("model", it) }
+    return Request.Builder()
+        .url(speechBaseUrl(settings.doubaoTts.resolvedTtsBaseUrl(isV3 = false)) + "/api/v3/tts/unidirectional")
+        .doubaoHeaders(settings.doubaoTts, key, resolved.modelId)
+        .post(
+            JSONObject()
+                .put("req_params", reqParams)
+                .toString()
+                .toRequestBody("application/json; charset=utf-8".toMediaType()),
+        )
+        .build()
 }
 
 /** SSE 事件边界与 HTTP chunk 边界无关；豆包则每行一个 JSON 对象。 */
@@ -94,17 +135,10 @@ internal class SpeechAudioStreamDecoder(private val qwen: Boolean, onAudio: (Byt
             encoded = output.optJSONObject("audio")?.optString("data").orEmpty()
             finished = output.optString("finish_reason") == "stop"
         } else {
-            when (message.getInt("code")) {
+            when (val code = message.getInt("code")) {
                 0 -> Unit
                 20000000 -> finished = true
-                else -> throw SpeechFailure(
-                    SpeechErrorCode.SERVER,
-                    AppStrings.get(
-                        R.string.voice_i18n_doubao_tts_failed_code,
-                        "豆包语音合成失败（%1\$d）",
-                        message.getInt("code"),
-                    ),
-                )
+                else -> throw doubaoV2CodeFailure(code)
             }
             encoded = message.optString("data")
         }

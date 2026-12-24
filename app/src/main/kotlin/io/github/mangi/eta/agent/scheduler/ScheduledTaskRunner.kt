@@ -395,10 +395,24 @@ internal object ScheduledTaskRunner {
                 AgentRuntimeClient(context, AndroidAgentLogger).cancelRun(runId)
             }
         }
-        val runResult = try {
+        val runOutcome = try {
             AgentRuntimeClient(context, AndroidAgentLogger).run(request) { _ -> }
         } finally {
             watchdog.cancel()
+        }
+        val runResult = when (runOutcome) {
+            is AgentRuntimeClient.RunOutcome.Completed -> runOutcome.result
+            AgentRuntimeClient.RunOutcome.Detached -> {
+                // 定时任务执行器自身持有运行记录与看门狗，等待意外中断时显式取消孤儿运行，保持库与 Runtime 一致。
+                runCatching { AgentRuntimeClient(context, AndroidAgentLogger).cancelRun(runId) }
+                AgentRuntimeWire.RunResult(
+                    runId = runId,
+                    ok = false,
+                    content = "",
+                    error = context.getString(R.string.runtime_err_wait_interrupted),
+                    contextSnapshotRef = runId,
+                )
+            }
         }
 
         val finishedAt = System.currentTimeMillis()
@@ -514,7 +528,7 @@ internal object ScheduledTaskRunner {
         return applyTaskPolicyToModelConfig(
             base = base,
             task = task,
-            globalThinkingEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED),
+            defaultReasoningEffort = Prefs.defaultReasoningEffort(),
             globalBrowserTools = Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS),
             globalTerminalTools = Prefs.isEnabled(Prefs.Keys.AGENT_TERMINAL_TOOLS),
             globalDeviceDirectTools = Prefs.isEnabled(Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS),
@@ -533,7 +547,7 @@ internal object ScheduledTaskRunner {
     internal fun applyTaskPolicyToModelConfig(
         base: AgentModelClient.ModelConfig,
         task: ScheduledTask,
-        globalThinkingEnabled: Boolean,
+        defaultReasoningEffort: ReasoningEffort = Prefs.defaultReasoningEffort(),
         globalBrowserTools: Boolean,
         globalTerminalTools: Boolean,
         globalDeviceDirectTools: Boolean,
@@ -541,15 +555,11 @@ internal object ScheduledTaskRunner {
         globalDeviceSensitiveActionTools: Boolean,
         globalSubagentTools: Boolean,
     ): AgentModelClient.ModelConfig {
-        val explicitEffort = task.resolvedReasoningEffort
+        val requestedEffort = task.resolvedReasoningEffort ?: defaultReasoningEffort
         val capabilities = base.reasoningCapabilities
         val effort = when {
-            explicitEffort != null -> when {
-                capabilities != null -> capabilities.normalize(explicitEffort)
-                explicitEffort == ReasoningEffort.OFF -> ReasoningEffort.OFF
-                else -> base.effectiveReasoningEffort
-            }
-            !globalThinkingEnabled -> capabilities?.normalize(ReasoningEffort.OFF) ?: ReasoningEffort.OFF
+            capabilities != null -> capabilities.normalize(requestedEffort)
+            requestedEffort == ReasoningEffort.OFF -> ReasoningEffort.OFF
             else -> base.effectiveReasoningEffort
         }
         return base.copy(

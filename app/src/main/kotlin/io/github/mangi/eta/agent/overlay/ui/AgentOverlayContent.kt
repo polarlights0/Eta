@@ -37,18 +37,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.Path
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
 import top.yukonga.miuix.kmp.basic.IconButton
-import androidx.compose.material.icons.rounded.ContentCopy
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.AnnotatedString
@@ -92,6 +88,11 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
 import io.github.mangi.eta.agent.overlay.AgentOverlayState
@@ -154,65 +155,119 @@ internal fun AgentOverlayGlow(
     val pausedAccent = overlayPhaseAccent(AgentOverlayPhase.PAUSED)
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val reveal by animateFloatAsState(if (shown) 1f else 0f, tween(420), label = "edge_reveal")
+    val revealState = animateFloatAsState(if (shown) 1f else 0f, tween(420), label = "edge_reveal")
 
-    val rotation = if (running) {
+    val rotationState = if (running) {
         val transition = rememberInfiniteTransition(label = "edge_light")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
             label = "edge_rotation",
-        ).value
-    } else 0f
+        )
+    } else null
 
+    val drawCache = remember { EdgeGlowDrawCache() }
+
+    // 旋转角与显现进度仅在 drawBehind 绘制阶段读取，零组合期重组且每帧零对象分配。
     Box(
         modifier = Modifier.fillMaxSize().drawBehind {
-            val density = this.density
-            val inset = 1.5f * density
-            // 光带沿屏幕轮廓的连续曲线走：路径向内收 inset，转角同步减小，保证与屏幕边缘等距。
-            val edge = Path().apply {
-                addSquircleRect(
-                    width = size.width - inset * 2,
-                    height = size.height - inset * 2,
-                    cornerRadius = (corners.radius - inset).coerceAtLeast(0f),
-                )
-                translate(Offset(inset, inset))
-            }.asAndroidPath()
+            val reveal = revealState.value
+            if (reveal <= 0.001f) return@drawBehind
+            drawCache.ensurePrepared(
+                width = size.width,
+                height = size.height,
+                cornerRadius = corners.radius,
+                density = density,
+            )
+            val edge = drawCache.edgePath ?: return@drawBehind
             drawIntoCanvas { canvas ->
                 if (!running) {
-                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        style = android.graphics.Paint.Style.STROKE
-                        strokeWidth = 3f * density
-                        color = pausedAccent.copy(alpha = 0.55f * reveal).toArgb()
-                    }
-                    canvas.nativeCanvas.drawPath(edge, paint)
+                    drawCache.pausedPaint.color = pausedAccent.copy(alpha = 0.55f * reveal).toArgb()
+                    canvas.nativeCanvas.drawPath(edge, drawCache.pausedPaint)
                     return@drawIntoCanvas
                 }
-                val shader = android.graphics.SweepGradient(
-                    size.width / 2f, size.height / 2f, EdgeLightColors.map { it.toArgb() }.toIntArray(), null,
-                ).apply {
-                    setLocalMatrix(android.graphics.Matrix().apply { setRotate(rotation, size.width / 2f, size.height / 2f) })
-                }
-                // 外层柔光与内层亮线共用同一个旋转渐变，光带看起来是一体流动的。
-                val halo = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = 14f * density
-                    maskFilter = android.graphics.BlurMaskFilter(12f * density, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                    this.shader = shader
-                    alpha = (0.55f * reveal * 255).toInt()
-                }
-                val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = 3f * density
-                    this.shader = shader
-                    alpha = (0.95f * reveal * 255).toInt()
-                }
-                canvas.nativeCanvas.drawPath(edge, halo)
-                canvas.nativeCanvas.drawPath(edge, line)
+                val rotation = rotationState?.value ?: 0f
+                val shader = drawCache.shader ?: return@drawIntoCanvas
+                drawCache.shaderMatrix.setRotate(rotation, size.width / 2f, size.height / 2f)
+                shader.setLocalMatrix(drawCache.shaderMatrix)
+                drawCache.haloPaint.alpha = (0.55f * reveal * 255f).toInt()
+                drawCache.linePaint.alpha = (0.95f * reveal * 255f).toInt()
+                canvas.nativeCanvas.drawPath(edge, drawCache.haloPaint)
+                canvas.nativeCanvas.drawPath(edge, drawCache.linePaint)
             }
         }
     )
+}
+
+/** 边缘流光绘制缓存：仅在屏幕尺寸、圆角或密度变化时重建 Path/Shader/BlurMaskFilter，避免 120fps 每帧分配。 */
+private class EdgeGlowDrawCache {
+    private var lastWidth = -1f
+    private var lastHeight = -1f
+    private var lastCornerRadius = -1f
+    private var lastDensity = -1f
+
+    var edgePath: android.graphics.Path? = null
+        private set
+    var shader: android.graphics.SweepGradient? = null
+        private set
+    val shaderMatrix = android.graphics.Matrix()
+
+    val pausedPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+    }
+    val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+    }
+    val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+    }
+
+    fun ensurePrepared(width: Float, height: Float, cornerRadius: Float, density: Float) {
+        if (width <= 0f || height <= 0f) return
+        val densityChanged = lastDensity != density
+        val geometryChanged = lastWidth != width || lastHeight != height || lastCornerRadius != cornerRadius || densityChanged
+        if (!geometryChanged) return
+
+        lastWidth = width
+        lastHeight = height
+        lastCornerRadius = cornerRadius
+        lastDensity = density
+
+        val inset = 1.5f * density
+        // 光带沿屏幕轮廓的连续曲线走：路径向内收 inset，转角同步减小，保证与屏幕边缘等距。
+        edgePath = Path().apply {
+            addSquircleRect(
+                width = (width - inset * 2f).coerceAtLeast(1f),
+                height = (height - inset * 2f).coerceAtLeast(1f),
+                cornerRadius = (cornerRadius - inset).coerceAtLeast(0f),
+            )
+            translate(Offset(inset, inset))
+        }.asAndroidPath()
+
+        val sweep = android.graphics.SweepGradient(
+            width / 2f,
+            height / 2f,
+            EDGE_LIGHT_ARGB,
+            null,
+        )
+        shader = sweep
+        haloPaint.shader = sweep
+        linePaint.shader = sweep
+        if (densityChanged) {
+            pausedPaint.strokeWidth = 3f * density
+            linePaint.strokeWidth = 3f * density
+            haloPaint.strokeWidth = 14f * density
+            haloPaint.maskFilter = android.graphics.BlurMaskFilter(
+                12f * density,
+                android.graphics.BlurMaskFilter.Blur.NORMAL,
+            )
+        }
+    }
+
+    companion object {
+        private val EDGE_LIGHT_ARGB = EdgeLightColors.map { it.toArgb() }.toIntArray()
+    }
 }
 
 @Composable
@@ -414,7 +469,7 @@ internal fun AgentResultCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = if (isFailed) Icons.Rounded.Close else Icons.Rounded.Check,
+                            painter = rememberSymbolPainter(if (isFailed) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Ok),
                             contentDescription = null,
                             modifier = Modifier.size(13.dp),
                             tint = accent,
@@ -498,7 +553,7 @@ private fun ResultCardActions(
             cornerRadius = 22.dp,
         ) {
             Icon(
-                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                painter = rememberSymbolPainter(if (copied) MiuixIcons.Symbol.Ok else MiuixIcons.Symbol.Copy),
                 contentDescription = stringResource(if (copied) R.string.copy_copied else R.string.ui_copy_4edd1d),
                 modifier = Modifier.size(18.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,

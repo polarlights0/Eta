@@ -3,14 +3,8 @@ package io.github.mangi.eta.ui.components.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -31,13 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +44,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -66,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.overlay.toolDisplayName
+import io.github.mangi.eta.agent.terminal.files.FileActivityPayload
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownState
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.ThinkingMessageUi
@@ -74,8 +62,17 @@ import io.github.mangi.eta.ui.model.ToolActivityStatusUi
 import io.github.mangi.eta.ui.model.ToolSummaryMessageUi
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Maintenance
+import top.yukonga.miuix.kmp.icon.symbol.MemoryFunction
+import top.yukonga.miuix.kmp.icon.symbol.MultiSelect
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.github.mangi.eta.ui.components.StatusError
+import io.github.mangi.eta.ui.components.rememberDrawPhasePulse
+import io.github.mangi.eta.ui.components.rememberSteppedPhase
 import io.github.mangi.eta.ui.components.color
 import io.github.mangi.eta.ui.components.iconForTool
 import io.github.mangi.eta.ui.components.label
@@ -160,18 +157,37 @@ private fun AgentWorkHeader(
     } as? ToolActivityMessageUi
     val summary = remember(messages) { messages.workSummary() }
     val text = when {
-        runningTool != null -> pluralStringResource(
-            R.plurals.work_processing_step,
-            summary.toolCount,
-            summary.toolCount,
-        ) + " · " + runningTool.argumentsSummary.ifBlank { toolDisplayName(runningTool.toolName) }
+        runningTool != null -> {
+            val runningPayload = remember(runningTool.command) {
+                FileActivityPayload.decode(runningTool.command)
+            }
+            val actionLabel = if (runningPayload != null) {
+                rememberFileActivityRowPresentation(
+                    payload = runningPayload,
+                    argumentsSummary = runningTool.argumentsSummary,
+                    outcome = null,
+                    running = true,
+                    failed = false,
+                ).title
+            } else if (runningTool.isTerminalTool()) {
+                extractTerminalFirstCommand(runningTool.command)?.let { cmd ->
+                    "${toolDisplayName(runningTool.toolName)} · $cmd"
+                } ?: runningTool.argumentsSummary.ifBlank { toolDisplayName(runningTool.toolName) }
+            } else {
+                runningTool.argumentsSummary.ifBlank { toolDisplayName(runningTool.toolName) }
+            }
+            pluralStringResource(
+                R.plurals.work_processing_step,
+                summary.toolCount,
+                summary.toolCount,
+            ) + " · " + actionLabel
+        }
         working -> stringResource(R.string.work_analyzing)
         else -> workSummaryText(summary)
     }
     val colors = MiuixTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val mutedInk = colors.onSurface.copy(alpha = if (isDark) 0.56f else 0.52f)
-    val iconInk = colors.onSurface.copy(alpha = if (isDark) 0.50f else 0.45f)
+    val mutedInk = colors.onSurfaceVariantSummary
+    val iconInk = colors.onSurfaceVariantSummary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -181,12 +197,13 @@ private fun AgentWorkHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.width(WorkGutterWidth), contentAlignment = Alignment.Center) {
+            val headerIcon = when {
+                runningTool != null -> iconForTool(runningTool.toolName)
+                working -> MiuixIcons.Symbol.MemoryFunction
+                else -> MiuixIcons.Symbol.MultiSelect
+            }
             Icon(
-                imageVector = when {
-                    runningTool != null -> iconForTool(runningTool.toolName)
-                    working -> Icons.Rounded.Lightbulb
-                    else -> Icons.Rounded.Checklist
-                },
+                painter = rememberSymbolPainter(headerIcon),
                 contentDescription = null,
                 modifier = Modifier.size(14.5.dp),
                 tint = if (working) colors.primary else iconInk,
@@ -261,7 +278,7 @@ private fun AgentWorkStepNode(
             }
 
             is ThinkingMessageUi -> WorkTimelineNode(
-                icon = Icons.Rounded.Lightbulb,
+                icon = MiuixIcons.Symbol.MemoryFunction,
                 tone = if (message.isStreaming) WorkNodeTone.Running else WorkNodeTone.Done,
                 isLast = isLast,
             ) {
@@ -273,7 +290,7 @@ private fun AgentWorkStepNode(
             }
 
             is ToolSummaryMessageUi -> WorkTimelineNode(
-                icon = Icons.Rounded.Build,
+                icon = MiuixIcons.Symbol.Maintenance,
                 tone = WorkNodeTone.Done,
                 isLast = isLast,
             ) {
@@ -306,7 +323,7 @@ internal fun ToolActivityStatusUi.nodeTone(): WorkNodeTone = when (this) {
  */
 @Composable
 internal fun WorkTimelineNode(
-    icon: ImageVector,
+    icon: VariableSymbol,
     tone: WorkNodeTone,
     isLast: Boolean,
     connectTop: Boolean = true,
@@ -362,9 +379,10 @@ internal fun WorkTimelineNode(
 }
 
 @Composable
-private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean) {
+private fun WorkNodeBadge(icon: VariableSymbol, tone: WorkNodeTone, isDark: Boolean) {
     val colors = MiuixTheme.colorScheme
     val pulse = rememberDrawPhasePulse(active = tone == WorkNodeTone.Running)
+    val iconPainter = rememberSymbolPainter(icon)
     when (tone) {
         WorkNodeTone.Running -> Box(
             modifier = Modifier
@@ -375,7 +393,7 @@ private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                painter = iconPainter,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
                 tint = colors.primary,
@@ -389,35 +407,19 @@ private fun WorkNodeBadge(icon: ImageVector, tone: WorkNodeTone, isDark: Boolean
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                painter = iconPainter,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
                 tint = StatusError,
             )
         }
         WorkNodeTone.Done -> Icon(
-            imageVector = icon,
+            painter = iconPainter,
             contentDescription = null,
             modifier = Modifier.size(WorkDoneIconSize),
-            tint = colors.onSurface.copy(alpha = if (isDark) 0.46f else 0.40f),
+            tint = colors.onSurfaceVariantActions,
         )
     }
-}
-
-/** 呼吸动画只返回 State，由调用方在 graphicsLayer 中读取，帧间不触发重组。 */
-@Composable
-internal fun rememberDrawPhasePulse(active: Boolean): State<Float>? {
-    if (!active) return null
-    val transition = rememberInfiniteTransition(label = "work_node_pulse")
-    return transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(820, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "work_node_pulse_alpha",
-    )
 }
 
 /**
@@ -434,21 +436,15 @@ internal fun ShimmerText(
 ) {
     val shimmerModifier = if (active) {
         val highlight = MiuixTheme.colorScheme.onSurface
-        val transition = rememberInfiniteTransition(label = "work_shimmer")
-        val progress = transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1_600, easing = LinearEasing),
-            ),
-            label = "work_shimmer_progress",
-        )
+        val progress = rememberSteppedPhase(1_600)
         Modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
+                // 系统关闭动画时只显示静态文字
+                val phase = progress.value ?: return@drawWithContent
                 val band = maxOf(size.width * 0.35f, 72.dp.toPx())
-                val center = -band + (size.width + band * 2f) * progress.value
+                val center = -band + (size.width + band * 2f) * phase
                 drawRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(Color.Transparent, highlight, Color.Transparent),
@@ -483,12 +479,12 @@ internal fun ExpandChevron(
         label = "expand_chevron",
     )
     Icon(
-        imageVector = Icons.Rounded.ChevronRight,
+        painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
         contentDescription = contentDescription,
         modifier = modifier
             .size(13.dp)
             .graphicsLayer { rotationZ = rotation },
-        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
+        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
     )
 }
 

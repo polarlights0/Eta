@@ -35,6 +35,16 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Android 16/17 AppFunctions：授予默认数字助理角色或特权时用于原生发现与执行第三方应用函数。 -->
+    <uses-permission
+        android:name="android.permission.DISCOVER_APP_FUNCTIONS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.EXECUTE_APP_FUNCTIONS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.EXECUTE_APP_FUNCTIONS_SYSTEM"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <permission
@@ -52,6 +62,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.app.appfunctions.AppFunctionService" />
+        </intent>
     </queries>
 
     <application
@@ -68,6 +81,7 @@
 
         <activity
             android:name=".ui.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTask"
@@ -91,6 +105,7 @@
 
         <activity
             android:name=".ui.screens.browser.AgentBrowserActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"
             android:theme="@style/Theme.Eta"
             android:windowSoftInputMode="adjustResize" />
@@ -166,6 +181,15 @@
         </service>
 
         <service
+            android:name=".agent.mcp.server.McpServerForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled local HTTP MCP server for authenticated developer tools access" />
+        </service>
+
+        <service
             android:name=".agent.accessibility.AgentAccessibilityService"
             android:exported="true"
             android:label="@string/agent_accessibility_label"
@@ -197,6 +221,10 @@
 
         <receiver
             android:name=".agent.scheduler.ScheduledTaskAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".agent.mcp.server.McpServerActionReceiver"
             android:exported="false" />
 
         <receiver

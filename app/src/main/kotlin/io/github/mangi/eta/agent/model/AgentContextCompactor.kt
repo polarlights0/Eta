@@ -1,18 +1,15 @@
 package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.R
-import io.github.mangi.eta.agent.runtime.AgentRunController
-import io.github.mangi.eta.agent.runtime.AgentTokenUsage
-import io.github.mangi.eta.core.AppStrings
-import org.json.JSONArray
-import org.json.JSONObject
 import io.github.mangi.eta.agent.model.catalog.AgentConversationToolCatalog
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
 import io.github.mangi.eta.agent.model.provider.AgentModelFailure
 import io.github.mangi.eta.agent.model.provider.AgentProviderClient
-import io.github.mangi.eta.agent.model.provider.AnthropicEphemeralState
-import io.github.mangi.eta.agent.model.provider.gemini.GeminiEphemeralState
-import io.github.mangi.eta.agent.model.provider.openai.ResponsesEphemeralState
+import io.github.mangi.eta.agent.runtime.AgentRunController
+import io.github.mangi.eta.agent.runtime.AgentTokenUsage
+import io.github.mangi.eta.core.AppStrings
+import org.json.JSONArray
+import org.json.JSONTokener
 
 /** 只在完整工具交换之间生成候选摘要；全部验证通过后由会话一次性提交。 */
 internal class AgentContextCompactor(
@@ -20,48 +17,51 @@ internal class AgentContextCompactor(
     private val provider: AgentProviderClient,
     private val controller: AgentRunController,
     private val roleplay: Boolean = false,
-    private val mainTools: JSONArray? = null,
+    private val mainTools: List<AgentToolDefinition>? = null,
     private val mainSessionId: String? = null,
-    private val messageProjector: ((JSONArray) -> JSONArray)? = null,
+    private val messageProjector: ((List<AgentMessage>) -> List<AgentMessage>)? = null,
     private val enableCacheReuse: Boolean = false,
+    private val subagentsDigestProvider: (() -> String)? = null,
+    private val summaryRetry: io.github.mangi.eta.agent.model.provider.AgentModelRetry =
+        AgentContextSummarizer.defaultRetry(),
 ) {
     data class CompactionOutcome(
-        val messages: JSONArray,
+        val messages: List<AgentMessage>,
         val archiveId: String,
         val coveredUserTurns: Int,
+        val summaryText: String,
         val usage: AgentTokenUsage?,
         val llmMs: Long,
     )
 
+    private data class SplitPlan(
+        val end: Int,
+        val protectedUser: AgentMessage.User?,
+        val hasRetainedTail: Boolean,
+    )
+
     fun compact(
-        messages: JSONArray,
+        messages: List<AgentMessage>,
         systemCount: Int,
-        sensitiveIds: Set<String>,
-    ): JSONArray = compactWithOutcome(messages, systemCount, sensitiveIds).messages
+        retainRecentTail: Boolean = true,
+    ): List<AgentMessage> = compactWithOutcome(messages, systemCount, retainRecentTail).messages
 
     fun compactWithOutcome(
-        messages: JSONArray,
+        messages: List<AgentMessage>,
         systemCount: Int,
-        sensitiveIds: Set<String>,
+        retainRecentTail: Boolean = true,
     ): CompactionOutcome {
         controller.throwIfCancelled()
         if (SignedToolContext.hasPendingResponse(messages)) {
             throw SignedToolContext.compactionFailure(messages)
         }
-        val history = (systemCount until messages.length()).map { messages.getJSONObject(it) }
-        val latestUser = history.indexOfLast {
-            it.optString("role") == "user" && !it.has("_eta_observation")
-        }
-        // 最新用户请求及其后尚在进行的工具链必须可以继续；长任务允许压缩该请求之后的已完成批次。
-        val end = (history.size downTo 1).firstOrNull { canSplit(history, it) }
-            ?: throw failure(
-                "CONTEXT_NOT_COMPACTABLE",
-                AppStrings.get(R.string.compactor_err_no_complete_batch, "没有可安全压缩的完整历史批次。"),
-            )
-        val protectedUser = history.getOrNull(latestUser)?.takeIf { latestUser < end }
+        val history = messages.subList(systemCount, messages.size)
+        val plan = selectSplitPlan(history, retainRecentTail)
+        val end = plan.end
+        val protectedUser = plan.protectedUser
         val foldedSlice = history.take(end)
-        val source = JSONArray(foldedSlice.filterNot { it === protectedUser })
-        val durable = AgentConversationCodec.transcript(source, 0, sensitiveIds)
+        val source = foldedSlice.filterNot { it === protectedUser }
+        val durable = AgentConversationCodec.transcript(source, 0)
         if (durable.isEmpty()) {
             throw failure(
                 "CONTEXT_NOT_COMPACTABLE",
@@ -69,31 +69,39 @@ internal class AgentContextCompactor(
             )
         }
         val safe = durable.map { message ->
-            val content = AgentConversationCodec.toJsonObject(message).opt("content")
-            val text = if (content is JSONArray) buildString {
-                for (index in 0 until content.length()) {
-                    val part = content.optJSONObject(index) ?: continue
-                    if (part.optString("type") in setOf("text", "input_text")) append(part.optString("text"))
-                    else append("[图片观察已省略]")
+            val text = if (message.contentJson.isNotBlank()) {
+                val parsed = runCatching { JSONTokener(message.contentJson).nextValue() }.getOrNull()
+                if (parsed is JSONArray) {
+                    buildString {
+                        for (index in 0 until parsed.length()) {
+                            val part = parsed.optJSONObject(index) ?: continue
+                            if (part.optString("type") in setOf("text", "input_text")) {
+                                append(part.optString("text"))
+                            } else {
+                                append("[图片观察已省略]")
+                            }
+                        }
+                    }
+                } else {
+                    message.content
                 }
-            } else message.content
+            } else {
+                message.content
+            }
             message.copy(content = text, contentJson = "", reasoningContent = "")
         }
 
         // 沿用当前会话前缀与工具目录发起摘要请求以复用缓存；不投影屏幕上下文与待消费截图。
         val mainPrefixMessages = if (enableCacheReuse) {
-            val rawPrefix = JSONArray()
-            for (index in 0 until systemCount) {
-                rawPrefix.put(JSONObject(messages.getJSONObject(index).toString()).apply {
-                    remove("_eta_assistant_screen_context")
-                })
-            }
-            for (index in 0 until end) {
-                val item = history[index]
-                if (item.optBoolean("_eta_observation")) continue
-                rawPrefix.put(JSONObject(item.toString()).apply {
-                    remove("_eta_assistant_screen_context")
-                })
+            val rawPrefix = buildList {
+                for (index in 0 until systemCount) {
+                    add(stripScreenContext(messages[index]))
+                }
+                for (index in 0 until end) {
+                    val item = history[index]
+                    if (item is AgentMessage.User && item.isTransientObservation) continue
+                    add(stripScreenContext(item))
+                }
             }
             messageProjector?.invoke(rawPrefix) ?: rawPrefix
         } else {
@@ -109,16 +117,17 @@ internal class AgentContextCompactor(
             mainTools = mainTools,
             mainSessionId = mainSessionId,
             hasProtectedUser = protectedUser != null,
+            hasRetainedTail = plan.hasRetainedTail,
+            modelRetry = summaryRetry,
         ).summarizeWithUsage(safe)
 
-        val previousSummaries = foldedSlice.filter { it.optBoolean("_eta_context_summary") }
-        val maxExistingArchiveSeq = previousSummaries.maxOfOrNull { item ->
-            val rawId = item.optString("_eta_compaction_archive_id")
-            ARCHIVE_ID_REGEX.find(rawId)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val previousSummaries = foldedSlice.mapNotNull { (it as? AgentMessage.Assistant)?.summaryMeta }
+        val maxExistingArchiveSeq = previousSummaries.maxOfOrNull { meta ->
+            ARCHIVE_ID_REGEX.find(meta.archiveId)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
         } ?: 0
         val nextArchiveSeq = maxOf(maxExistingArchiveSeq, previousSummaries.size) + 1
         val archiveId = "fold-$nextArchiveSeq"
-        val previousCovered = previousSummaries.sumOf { it.optInt("_eta_compacted_users") }
+        val previousCovered = previousSummaries.sumOf { it.compactedUserTurns }
         val covered = safe.sumOf { it.compactedUserTurns + if (it.role == "user") 1 else 0 }
 
         val archiveHeader = buildString {
@@ -135,33 +144,44 @@ internal class AgentContextCompactor(
             append(" 按 query 检索或按 message_index 分页展开。]\n")
         }
 
-        val result = JSONArray()
-        for (index in 0 until systemCount) result.put(messages.getJSONObject(index))
-        result.put(
-            AgentConversationCodec.toJsonObject(
-                AgentModelClient.ConversationMessage(
-                    role = "assistant",
-                    content = "$archiveHeader${summaryResult.summary}",
-                    contextSummary = true,
-                    compactedUserTurns = covered,
-                    summaryThroughUserTurn = covered + if (protectedUser != null) 1 else 0,
-                    compactionArchiveId = archiveId,
-                ),
-            ),
-        )
-        protectedUser?.let(result::put)
-        history.drop(end).forEach { message ->
-            // 新摘要改变了前缀；旧 opaque items 不再代表同一份 Provider 上下文。
-            val withoutResponsesItems = if (ResponsesEphemeralState.outputItems(message) != null) {
-                AgentConversationCodec.toJsonObject(AgentConversationCodec.fromJsonObject(message))
-            } else message
-            result.put(
-                GeminiEphemeralState.withoutState(
-                    AnthropicEphemeralState.withoutContentBlocks(withoutResponsesItems),
+        val subagentsBlock = subagentsDigestProvider?.invoke()?.trim().orEmpty()
+        val combinedSummaryContent = buildString {
+            append(archiveHeader)
+            append(summaryResult.summary)
+            if (subagentsBlock.isNotEmpty()) {
+                append("\n\n[当前会话已持久化的子智能体索引（可通过 subagent 的 resume 参数按 ID 续接）：]\n")
+                append(subagentsBlock)
+            }
+        }
+
+        val result = buildList {
+            for (index in 0 until systemCount) add(messages[index])
+            add(
+                AgentMessage.assistant(
+                    content = combinedSummaryContent,
+                    summaryMeta = AgentCompactionSummaryMeta(
+                        archiveId = archiveId,
+                        compactedUserTurns = covered,
+                        summaryThroughUserTurn = covered + if (protectedUser != null) 1 else 0,
+                    ),
                 ),
             )
+            protectedUser?.let(::add)
+            history.drop(end).forEach { message ->
+                // 新摘要改变了前缀；旧原生回放项与思考签名不再代表同一份 Provider 上下文。
+                add(
+                    when (message) {
+                        is AgentMessage.Assistant -> message.withoutReplayState()
+                        is AgentMessage.User -> if (message.isRunStart) message.copy(isRunStart = false) else message
+                        is AgentMessage.System,
+                        is AgentMessage.ToolResult,
+                        -> message
+                    },
+                )
+            }
         }
-        if (result.toString().length >= messages.toString().length) {
+
+        if (estimatedContextSize(result) >= estimatedContextSize(messages)) {
             throw failure(
                 "CONTEXT_NO_REDUCTION",
                 AppStrings.get(R.string.compactor_err_no_reduction, "摘要未能缩小上下文，原始上下文已保留。"),
@@ -171,22 +191,132 @@ internal class AgentContextCompactor(
             messages = result,
             archiveId = archiveId,
             coveredUserTurns = covered,
+            summaryText = summaryResult.summary,
             usage = summaryResult.usage,
             llmMs = summaryResult.llmMs,
         )
     }
 
+    /**
+     * 在保证工具配对闭合与角色交替的前提下选择折叠边界：
+     * - 常规压缩优先保留最近一段完整热尾窗（≤ 15% 上下文窗口且 ≤ 20k tokens，且不超过待折叠历史的 40%），
+     *   避免把刚刚读取的文件、命令输出和活跃轮次一刀压扁导致模型失忆；
+     * - 只有尚未答完的活跃用户请求被切在折叠区间内时才单独抽出来作为 `protectedUser` 保留，
+     *   已完整回答完毕的末轮用户消息不再悬空挂在摘要末尾。
+     */
+    private fun selectSplitPlan(
+        history: List<AgentMessage>,
+        retainRecentTail: Boolean,
+    ): SplitPlan {
+        val candidates = (1..history.size).filter { canSplit(history, it) }
+        if (candidates.isEmpty()) {
+            throw failure(
+                "CONTEXT_NOT_COMPACTABLE",
+                AppStrings.get(R.string.compactor_err_no_complete_batch, "没有可安全压缩的完整历史批次。"),
+            )
+        }
+        val latestUserIndex = history.indexOfLast {
+            it is AgentMessage.User && !it.isTransientObservation
+        }
+        val lastMessage = history.lastOrNull()
+        val latestUserSettled = latestUserIndex >= 0 &&
+            lastMessage is AgentMessage.Assistant &&
+            lastMessage.toolCalls.isEmpty() &&
+            history.lastIndex > latestUserIndex
+
+        val maxEnd = candidates.last()
+        var chosenEnd = maxEnd
+        if (retainRecentTail && candidates.size > 1) {
+            val messageSizes = history.map(::estimateMessageChars)
+            val totalFoldableChars = messageSizes.take(maxEnd).sum()
+            val fixedTailChars = messageSizes.drop(maxEnd).sum()
+            val keepTokens = config.knownContextWindow?.let { window ->
+                minOf((window * TAIL_WINDOW_RATIO).toInt(), MAX_TAIL_TOKENS)
+            } ?: DEFAULT_TAIL_TOKENS
+            val maxTailChars = minOf(
+                keepTokens * CHARS_PER_TOKEN,
+                (totalFoldableChars * MAX_TAIL_FRACTION).toInt(),
+            )
+            val extraTailBudget = (maxTailChars - fixedTailChars).coerceAtLeast(0)
+            if (extraTailBudget > 0) {
+                var retainedChars = 0
+                var prevSplit = maxEnd
+                for (candidateIndex in candidates.lastIndex - 1 downTo 0) {
+                    val split = candidates[candidateIndex]
+                    for (i in split until prevSplit) {
+                        retainedChars += messageSizes[i]
+                    }
+                    prevSplit = split
+                    if (retainedChars > extraTailBudget) break
+                    if (!hasCompactableNewContent(history.subList(0, split))) continue
+                    val nextMessage = history[split]
+                    val keepsRoleAlternation = when {
+                        nextMessage is AgentMessage.User && !nextMessage.isTransientObservation -> true
+                        !latestUserSettled && latestUserIndex in 0 until split && nextMessage is AgentMessage.Assistant -> true
+                        else -> false
+                    }
+                    if (keepsRoleAlternation) {
+                        chosenEnd = split
+                    }
+                }
+            }
+        }
+
+        val protectedUser = if (!latestUserSettled && latestUserIndex in 0 until chosenEnd) {
+            history[latestUserIndex] as AgentMessage.User
+        } else {
+            null
+        }
+        val hasRetainedTail = history.drop(chosenEnd).any { !(it is AgentMessage.User && it.isTransientObservation) }
+        return SplitPlan(
+            end = chosenEnd,
+            protectedUser = protectedUser,
+            hasRetainedTail = hasRetainedTail,
+        )
+    }
+
+    private fun hasCompactableNewContent(prefix: List<AgentMessage>): Boolean {
+        val durable = prefix.filterNot { it is AgentMessage.User && it.isTransientObservation }
+        if (durable.isEmpty()) return false
+        val summaryCount = durable.count { it is AgentMessage.Assistant && it.summaryMeta != null }
+        val nonSummaryCount = durable.size - summaryCount
+        return nonSummaryCount > 0 || summaryCount > 1
+    }
+
+    private fun estimateMessageChars(message: AgentMessage): Int =
+        AgentConversationCodec.encodedSize(AgentConversationCodec.transcript(listOf(message), 0))
+
+    private fun stripScreenContext(message: AgentMessage): AgentMessage =
+        if (message is AgentMessage.User && message.screenContext.isNotEmpty()) {
+            message.copy(screenContext = "")
+        } else {
+            message
+        }
+
+    private fun estimatedContextSize(messages: List<AgentMessage>): Int =
+        AgentConversationCodec.encodedSize(AgentConversationCodec.transcript(messages, 0))
+
     companion object {
         private val ARCHIVE_ID_REGEX = Regex("^fold-(\\d+)$")
+        private const val TAIL_WINDOW_RATIO = 0.15
+        private const val MAX_TAIL_TOKENS = 20_000
+        private const val DEFAULT_TAIL_TOKENS = 12_000
+        private const val CHARS_PER_TOKEN = 3
+        private const val MAX_TAIL_FRACTION = 0.40
 
-        fun canSplit(history: List<JSONObject>, end: Int): Boolean {
+        fun canSplit(history: List<AgentMessage>, end: Int): Boolean {
             if (end <= 0 || end > history.size) return false
             val last = history[end - 1]
-            if (last.optString("role") == "user" || history.getOrNull(end)?.optString("role") == "tool") return false
+            if (last is AgentMessage.User || history.getOrNull(end) is AgentMessage.ToolResult) return false
             val open = linkedSetOf<String>()
             history.take(end).forEach { message ->
-                AgentConversationCodec.parseToolCalls(message).forEach { open += it.id }
-                if (message.optString("role") == "tool") open.remove(message.optString("tool_call_id"))
+                when (message) {
+                    is AgentMessage.Assistant -> message.toolCalls.forEach { open += it.id }
+                    is AgentMessage.ToolResult -> open.remove(message.toolCallId)
+                    is AgentMessage.System,
+                    is AgentMessage.User,
+                    -> Unit
+                }
             }
             return open.isEmpty()
         }
