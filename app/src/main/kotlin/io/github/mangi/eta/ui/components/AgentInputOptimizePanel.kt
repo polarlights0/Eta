@@ -37,6 +37,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AiWriting
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -54,7 +55,7 @@ private val OptimizeStripActionHeight = 32.dp
  *
  * 与参考实现（dsh-prompt-library 的 composer 润色按钮）一致，只用当前草稿触发一次改写；
  * 处理中位置换成转圈指示（空闲时不跑任何常驻动画），面板展开期间按钮保持主题色高亮，
- * 草稿为空时禁用。
+ * 草稿为空时禁用。图标本身不带文字，长按通过 TooltipBox 说明用途，与消息操作栏的图标按钮一致。
  */
 @Composable
 internal fun AgentInputOptimizeButton(
@@ -69,22 +70,27 @@ internal fun AgentInputOptimizeButton(
         optimize.isVisible -> colors.primary
         else -> colors.onSurface
     }
-    IconButton(
-        onClick = onClick,
+    TooltipBox(
+        text = stringResource(R.string.input_optimize_button_description),
         enabled = manualEnabled,
-        minWidth = ChatInputActionSize,
-        minHeight = ChatInputActionSize,
-        modifier = modifier,
     ) {
-        if (optimize.isRunning) {
-            InfiniteProgressIndicator(size = ChatInputActionIconSize)
-        } else {
-            Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.AiWriting),
-                contentDescription = stringResource(R.string.input_optimize_button_description),
-                modifier = Modifier.size(ChatInputActionIconSize),
-                tint = tint,
-            )
+        IconButton(
+            onClick = onClick,
+            enabled = manualEnabled,
+            minWidth = ChatInputActionSize,
+            minHeight = ChatInputActionSize,
+            modifier = modifier,
+        ) {
+            if (optimize.isRunning) {
+                InfiniteProgressIndicator(size = ChatInputActionIconSize)
+            } else {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.AiWriting),
+                    contentDescription = stringResource(R.string.input_optimize_button_description),
+                    modifier = Modifier.size(ChatInputActionIconSize),
+                    tint = tint,
+                )
+            }
         }
     }
 }
