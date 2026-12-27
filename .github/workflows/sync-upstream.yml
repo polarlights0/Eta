@@ -80,7 +80,7 @@ jobs:
         if: steps.merge.outputs.clean == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONFLICT_SEARCH: 上游更新需要手工解决冲突 in:title
+          CONFLICT_SEARCH: "上游更新需要手工解决冲突 in:title"
         run: |
           for n in $(gh issue list --state open --search "$CONFLICT_SEARCH" --json number --jq '.[].number'); do
             gh issue close "$n" --comment "已自动合并上游 $(git rev-parse --short upstream/main)，冲突已解除。"
@@ -90,8 +90,8 @@ jobs:
         if: steps.merge.outputs.clean == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONFLICT_TITLE: chore(sync): 上游更新需要手工解决冲突
-          CONFLICT_SEARCH: 上游更新需要手工解决冲突 in:title
+          CONFLICT_TITLE: "chore(sync): 上游更新需要手工解决冲突"
+          CONFLICT_SEARCH: "上游更新需要手工解决冲突 in:title"
         run: |
           BRANCH="sync/upstream-$(date +%Y%m%d-%H%M)"
           {
