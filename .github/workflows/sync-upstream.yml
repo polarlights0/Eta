@@ -1,12 +1,14 @@
 name: Sync upstream
 
 # 上游 Mangi-11/Eta 有新提交时，自动把 upstream/main 合入本 fork。
-# - 无冲突 → 直接合并并推送（commit 带 [skip ci]，避免顺带触发上游的完整构建）
-# - 有冲突 → 建分支并开 PR，把冲突文件列出来，留给人处理
+# - 无冲突 → 直接合并并推送，这次推送会触发 android-release.yml（Eta Build）自动构建 APK
+# - 有冲突 → 建分支并开 PR，把冲突文件列出来，留给人处理；若 GITHUB_TOKEN 没有创建 PR 的
+#   权限（报 Resource not accessible by integration），则改为创建 Issue 提醒，同步任务不因此失败
+# - 合并成功后自动关闭之前因冲突打开的提醒 Issue
 #
-# 为什么冲突要人处理：本 fork 与上游在 11 个「接线」文件上有追加式改动
-# （AgentChatInputBar 参数列表、AgentHomeAction sealed 接口等），上游动到同一处就会冲突，
-# 而且 sealed `when` 缺分支这类问题只有编译器能发现。
+# 为什么冲突要人处理：本 fork 与上游在「接线」文件上有追加式改动
+# （AgentChatBody / AgentHomeScreen 的参数列表、AgentHomeAction sealed 接口、三份 strings.xml 等），
+# 上游动到同一处就会冲突，而且 sealed `when` 缺分支这类问题只有编译器能发现。
 #
 # 首次使用：fork 的定时工作流默认不运行，需在 Actions 页面点一次
 # "I understand my workflows, go ahead and enable them"。
@@ -20,6 +22,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 concurrency:
   group: sync-upstream
@@ -59,8 +62,8 @@ jobs:
         id: merge
         if: steps.check.outputs.needs_sync == 'true'
         run: |
-          # [skip ci] 避免这次推送触发上游 android-release.yml 的 Lint/单测/打包
-          MSG="chore(sync): 合并上游 upstream/main [skip ci]"
+          # 这次推送不能带 [skip ci]：它正是「上游更新 → 自动构建 APK」的触发点
+          MSG="chore(sync): 合并上游 upstream/main ($(git rev-parse --short upstream/main))"
           if git merge upstream/main --no-edit --no-ff -m "$MSG"; then
             echo "clean=true" >> "$GITHUB_OUTPUT"
           else
@@ -73,15 +76,24 @@ jobs:
         if: steps.merge.outputs.clean == 'true'
         run: git push origin HEAD:main
 
-      - name: Open PR when conflicted
+      - name: Close stale conflict issues after clean sync
+        if: steps.merge.outputs.clean == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONFLICT_SEARCH: 上游更新需要手工解决冲突 in:title
+        run: |
+          for n in $(gh issue list --state open --search "$CONFLICT_SEARCH" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "已自动合并上游 $(git rev-parse --short upstream/main)，冲突已解除。"
+          done
+
+      - name: Open PR or issue when conflicted
         if: steps.merge.outputs.clean == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONFLICT_TITLE: chore(sync): 上游更新需要手工解决冲突
+          CONFLICT_SEARCH: 上游更新需要手工解决冲突 in:title
         run: |
           BRANCH="sync/upstream-$(date +%Y%m%d-%H%M)"
-          git checkout -b "$BRANCH"
-          git commit --allow-empty -m "chore(sync): 上游更新存在冲突，待手工解决 [skip ci]"
-          git push origin "$BRANCH"
           {
             echo "自动同步检测到上游 Mangi-11/Eta 有新提交，但合并存在冲突。"
             echo
@@ -97,10 +109,25 @@ jobs:
             echo "2. 逐个文件保留双方内容"
             echo '3. 若报 `'"'"'when'"'"' expression must be exhaustive`，在 `AgentAppRoot.kt` 的动作分发里补上游新增 action 的分支'
             echo '4. `./gradlew :app:compileDebugKotlin` 与 `--tests "*InputOptimizerTest"` 通过后提交'
-            echo "5. 关闭本 PR"
+            echo "5. 关闭本 PR / Issue"
             echo
             echo "参考：\`docs/INPUT_OPTIMIZE.md\`"
-          } > pr-body.md
-          gh pr create --base main --head "$BRANCH" \
-            --title "chore(sync): 上游更新需要手工解决冲突" \
-            --body-file pr-body.md
+          } > conflict-body.md
+          git checkout -b "$BRANCH"
+          git commit --allow-empty -m "chore(sync): 上游更新存在冲突，待手工解决 [skip ci]"
+          if git push origin "$BRANCH" && gh pr create --base main --head "$BRANCH" \
+            --title "$CONFLICT_TITLE" --body-file conflict-body.md; then
+            echo "已创建冲突 PR：$BRANCH"
+          else
+            # 仓库未开启「Allow GitHub Actions to create and approve pull requests」时，
+            # GITHUB_TOKEN 创建 PR 会被拒绝（Resource not accessible by integration）。
+            echo "::warning::无法创建 PR，改为创建 Issue 提醒"
+            git push origin --delete "$BRANCH" || true
+            EXISTING=$(gh issue list --state open --search "$CONFLICT_SEARCH" --json number --jq '.[0].number')
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body-file conflict-body.md
+              echo "已在 Issue #$EXISTING 追加本次冲突信息"
+            else
+              gh issue create --title "$CONFLICT_TITLE" --body-file conflict-body.md
+            fi
+          fi
