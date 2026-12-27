@@ -23,7 +23,7 @@
   <string name="permission_local_network_settings_unavailable">Could not open settings. Open Eta’s app permissions in system settings to allow Nearby devices.</string>
   <string name="settings_language">Language</string>
   <string name="settings_language_system">Follow system</string>
-  <string name="app_name">Eta</string>
+  <string name="app_name" translatable="false">Eta</string>
   <string name="xposed_description">A system-level AI agent that enables Gemini and Circle to Search, and integrates browser, terminal, and device tools.</string>
   <string name="agent_accessibility_label">Eta Agent</string>
   <string name="agent_accessibility_description">Read screen content and perform taps, swipes, text input, and other actions to help the agent complete tasks.</string>
@@ -44,6 +44,8 @@
   <string name="action_unpin_conversation">Unpin</string>
   <string name="action_rename">Rename</string>
   <string name="action_export">Export</string>
+  <string name="action_copy_conversation_id">Copy conversation ID</string>
+  <string name="toast_conversation_id_copied">Conversation ID copied</string>
   <string name="action_done">Done</string>
   <string name="action_add">Add</string>
   <string name="action_remove">Remove</string>
@@ -349,7 +351,6 @@
   <string name="ui_eta_system_assistant_003e9b">Digital assistant app</string>
   <string name="ui_lsposed_service_is_not_connected_44734d">LSPosed service is not connected</string>
   <string name="ui_linux_tool_environment_314d22">Linux tool environment</string>
-  <string name="ui_the_entire_contents_of_memory_md_will_be_deleted_and_83a8ac">All saved memories will be deleted. This cannot be undone.</string>
   <string name="ui_provider_does_not_exist_83cee6">Provider not found</string>
   <string name="ui_search_in_one_turn_179584">Circle to Search</string>
   <string name="ui_contextual_usage_d12810">Context usage</string>
@@ -361,10 +362,8 @@
   <string name="ui_allows_the_model_to_call_web_searches_provided_by_th_2f752f">Allows the model to call web searches provided by the Provider</string>
   <string name="ui_allow_reading_of_sensitive_device_information_feaec0">Allow reading of sensitive device information</string>
   <string name="ui_about_bed172">About</string>
-  <string name="ui_after_closing_no_memory_will_be_injected_and_the_mod_db3d23">Pauses reading and writing without deleting saved memories</string>
   <string name="ui_built_in_09ceea">built-in</string>
   <string name="ui_built_in_skills_1ceedf">Built-in</string>
-  <string name="ui_analyze_current_screen_ebf08f">Analyze current screen</string>
   <string name="ui_delete_3755f5">delete</string>
   <string name="ui_remove_provider_9f848f">Remove provider</string>
   <string name="ui_delete_model_cf24da">Delete model</string>
@@ -378,7 +377,6 @@
   <string name="ui_enable_this_provider_683a76">Enabled</string>
   <string name="ui_enable_terminal_file_tools_18bb43">Enable terminal/file tools</string>
   <string name="ui_enable_web_browsing_tools_8b6b03">Enable web search, reading and browser</string>
-  <string name="ui_enable_memory_4b69b7">Enable memory</string>
   <string name="ui_enable_device_direct_tools_e2d595">Enable device direct tools</string>
   <string name="ui_back_to_bottom_32282e">back to bottom</string>
   <string name="ui_copy_4edd1d">copy</string>
@@ -399,7 +397,6 @@
   <string name="ui_manually_fill_in_the_display_name_and_model_id_077a7b">Manually fill in the display name and Model ID</string>
   <string name="ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117">Touch and hold gesture bar</string>
   <string name="ui_open_current_browser_58358e">Open current browser</string>
-  <string name="ui_open_wechat_6b2c28">Open WeChat</string>
   <string name="ui_search_provider_74e049">Search provider</string>
   <string name="ui_search_model_df5586">Search model</string>
   <string name="ui_support_anthropic_claude_official_or_compatible_api_de3f80">Support Anthropic Claude official or compatible API</string>
@@ -412,7 +409,12 @@
   <string name="ui_accessibility_enhancement_tools_8fd257">Accessibility service</string>
   <string name="ui_no_skills_installed_yet_4e960f">No Skills installed yet</string>
   <string name="ui_replace_user_skills_250e98">Replace Skill?</string>
-  <string name="ui_how_can_i_help_you_e75391">How can I help you?</string>
+  <string name="home_greeting_early_morning">Good morning, a fresh day begins</string>
+  <string name="home_greeting_morning">Good morning, here whenever you need</string>
+  <string name="home_greeting_noon">Good afternoon, take a breather</string>
+  <string name="home_greeting_afternoon">Good afternoon, always up for a chat</string>
+  <string name="home_greeting_evening">Good evening, hope today went well</string>
+  <string name="home_greeting_late_night">Late night, I’m right here</string>
   <string name="ui_server_side_web_search_ddb8e0">Provider-hosted web search</string>
   <string name="ui_permissions_560165">Permissions</string>
   <string name="permissions_group_core">Core</string>
@@ -429,15 +431,11 @@
   <string name="permission_microphone_summary">Voice input and floating voice assistant</string>
   <string name="permission_app_list_summary">Find and open installed apps</string>
   <string name="ui_permission_health_3048bb">Permissions</string>
-  <string name="ui_check_memory_pressure_2d9600">Check memory pressure</string>
-  <string name="ui_core_memory_injection_budget_48b5d5">Auto-loaded memory limit</string>
   <string name="ui_model_provider_e8c7f5">Model providers</string>
   <string name="ui_model_management_183414">Model management</string>
   <string name="ui_test_connection_10b7d8">test connection</string>
-  <string name="ui_browse_the_web_da7afb">Browse the web</string>
   <string name="ui_add_custom_model_a5ddc0">Add custom model</string>
   <string name="ui_add_attachment_dba9e8">Add attachment</string>
-  <string name="ui_clear_all_memory_a43bd3">Clear all memory?</string>
   <string name="ui_about_github_star_title">Source code</string>
   <string name="ui_about_github_star_hint">If Eta helps you, please star it on GitHub — it means a lot to us</string>
   <string name="ui_about_version_title">Version</string>
@@ -529,6 +527,23 @@
   </plurals>
   <string name="work_collapse">Collapse work details</string>
   <string name="work_expand">Expand work details</string>
+  <string name="work_retry_countdown">%1$s, retrying in %2$ds (%3$d/%4$d)</string>
+  <string name="work_retry_now">%1$s, retrying (%2$d/%3$d)</string>
+  <plurals name="work_retry_recovered">
+    <item quantity="one">Recovered after %d retry</item>
+    <item quantity="other">Recovered after %d retries</item>
+  </plurals>
+  <plurals name="work_retry_unrecovered">
+    <item quantity="one">Retried %d time</item>
+    <item quantity="other">Retried %d times</item>
+  </plurals>
+  <string name="work_retry_reason_timeout">Request timed out</string>
+  <string name="work_retry_reason_rate_limit">Rate limited</string>
+  <string name="work_retry_reason_overloaded">Service busy</string>
+  <string name="work_retry_reason_server">Server error</string>
+  <string name="work_retry_reason_connection">Connection interrupted</string>
+  <string name="work_retry_meta_attempt">Attempt %1$d/%2$d</string>
+  <string name="work_retry_meta_backoff">Backoff %1$ds</string>
   <string name="markdown_code_block">Code</string>
   <string name="markdown_alert_note">Note</string>
   <string name="markdown_alert_tip">Tip</string>
@@ -581,7 +596,6 @@
   <string name="state_unable_to_read_skill_pack_a53563">Unable to read skill pack</string>
   <string name="state_accessibility_permissions_f80103">Accessibility service</string>
   <string name="state_replacement_confirmation_has_expired_please_select_t_fce9f2">Replacement confirmation has expired, please select the ZIP file again.</string>
-  <string name="state_core_memory_is_automatically_injected_and_detailed_c_07232b">Core memory is automatically injected, and detailed content is retrieved by the model on demand.</string>
   <string name="state_model_increments_tool_calls_and_final_results_are_sy_3f2321">Model increments, tool calls, and final results are synced to the current session</string>
   <string name="state_streaming_events_360e09">streaming events</string>
   <string name="state_used_to_read_recently_opened_applications_and_foregr_73e796">Read recently opened apps and foreground time</string>
@@ -701,7 +715,6 @@
   <string name="page_help_me_open_wechat_65c265">Help me open WeChat</string>
   <string name="page_hide_bb0e7e">hide</string>
   <string name="page_kernelsu_needs_to_enable_metamodule_support_first_5d29de">KernelSU needs to enable metamodule support first</string>
-  <string name="page_leave_it_to_eta_to_finish_3d378f">Leave it to Eta to finish.</string>
   <string name="page_magisk_or_kernelsu_not_detected_ae18c5">Magisk or KernelSU not detected</string>
   <string name="page_missing_2fe9b7">Missing</string>
   <string name="page_model_98fd0c">Model</string>
@@ -906,8 +919,6 @@
   <string name="state_ui_natively_bounded_storage_of_last_7_days_of_notif_ca7f01">Kept locally for 7 days, read on demand</string>
   <string name="state_ui_model_switching_failed_please_try_again_later_4af439">Model switching failed, please try again later</string>
   <string name="state_ui_system_location_service_is_turned_off_3902e7">System location is turned off</string>
-  <string name="state_ui_memory_save_failed_1f501e">Memory save failed</string>
-  <string name="state_ui_memory_saved_a2c61c">memory saved</string>
   <string name="state_ui_memory_cleared_b415bb">memory cleared</string>
   <string name="state_ui_memory_switch_failed_to_save_83b5d6">Memory switch failed to save</string>
   <string name="state_ui_memory_clearing_failed_7f0aba">Memory clearing failed</string>
@@ -1109,7 +1120,7 @@
   <string name="skills_choose_zip">Choose ZIP skill package</string>
   <string name="skills_replace_summary">A user skill named “%1$s” (%2$s) already exists. Replacing it will overwrite all of its current files.</string>
   <string name="settings_context_extensions">Context &amp; extensions</string>
-  <string name="settings_conversation_memory">Chat &amp; memory</string>
+  <string name="settings_conversation_memory">Chat</string>
   <string name="settings_extensions">Extensions</string>
   <string name="settings_permissions_enhancements">Permissions &amp; enhancements</string>
   <string name="settings_llm_providers">LLM providers</string>
@@ -1133,7 +1144,6 @@
   <string name="context_usage_after_response">Measured after the first response</string>
   <string name="context_usage_previous_response">%1$s\nMeasured last turn</string>
   <string name="context_usage_description">Context usage: %1$s</string>
-  <string name="memory_budget_summary">Automatically includes up to %1$s chars per turn; the rest is read on demand</string>
   <string name="memory_over_limit">Over the 1 MiB limit. Remove some content</string>
   <string name="memory_unsaved_changes">Unsaved changes</string>
   <string name="memory_saving">Saving</string>
@@ -1151,7 +1161,8 @@
   <string name="chat_edit_replace_later">Sending will replace this message and everything after it</string>
   <string name="chat_edit_replace_message">Sending will replace this message</string>
   <string name="chat_eta_working">Eta is working…</string>
-  <string name="chat_input_hint">Ask Eta to do something</string>
+  <string name="chat_input_hint">Talk to Eta</string>
+  <string name="chat_input_reply_hint">Reply to Eta</string>
   <string name="chat_stop">Stop</string>
   <string name="chat_send">Send</string>
   <string name="chat_reasoning_effort">Reasoning effort: %1$s</string>
@@ -1161,10 +1172,6 @@
   <string name="attachment_folder">Folder</string>
   <string name="attachment_enter_path">Enter path</string>
   <string name="attachment_add">Add</string>
-  <string name="suggestion_analyze_screen_prompt">Take a screenshot and describe the current screen</string>
-  <string name="suggestion_open_wechat_prompt">Open WeChat</string>
-  <string name="suggestion_browse_web_prompt">Open Agent Browser, then search for and summarize today’s top technology news</string>
-  <string name="suggestion_memory_pressure_prompt">Read /proc/meminfo and /proc/pressure/, focus on PSI (Pressure Stall Information), and summarize current memory pressure and system status</string>
   <string name="route_mcp_servers" translatable="false">MCP</string>
   <string name="route_mcp_server_detail">MCP server</string>
   <string name="mcp_add_server">Add server</string>
@@ -1408,9 +1415,6 @@
   <string name="tool_details_expand">Expand tool details</string>
   <string name="tool_details_collapse">Collapse tool details</string>
   <string name="shared_folders_picker_no_subfolders">No subfolders here</string>
-  <string name="memory_empty_title">No memories yet</string>
-  <string name="memory_mode_preview">Preview</string>
-  <string name="memory_mode_edit">Edit</string>
   <string name="memory_discard">Discard</string>
   <string name="chat_character_input_hint">Say something to %1$s…</string>
   <string name="chat_character_typing">%1$s is replying…</string>
@@ -1631,7 +1635,7 @@
   <string name="settings_subagents_summary">Isolated-context delegation, model, and limits</string>
   <string name="settings_characters_summary">Character cards and worldbooks (SillyTavern compatible)</string>
   <string name="settings_virtual_display_summary">Run GUI automation on an off-screen virtual display</string>
-  <string name="settings_auto_default_assistant_summary">Keep the selected target (Eta or Gemini) as default assistant</string>
+  <string name="settings_auto_default_assistant_summary">Prevent the selected default assistant from being reset</string>
   <string name="settings_enforce_accessibility_summary">Prevent the system from disabling accessibility</string>
   <string name="project_section_title">Projects</string>
   <string name="project_create">New project</string>
@@ -1797,4 +1801,77 @@
   <string name="input_optimize_error_thinking_only">The model returned only its reasoning. Try again or switch models.</string>
   <string name="input_optimize_error_unchanged">The model returned the draft unchanged. Try again or switch models.</string>
 
+
+  <!-- Local Magpie Gateway -->
+  <string name="magpie_title">Magpie Local Gateway</string>
+  <string name="magpie_entry_summary">Pool subscriptions and API keys locally with automatic failover</string>
+  <string name="magpie_provider_shortcut_title">Magpie Local Gateway</string>
+  <string name="magpie_provider_shortcut_summary_running">Running · 127.0.0.1:3425</string>
+  <string name="magpie_provider_shortcut_summary_stopped">Installed · Stopped</string>
+  <string name="magpie_provider_shortcut_summary_idle">Run Magpie on this device to pool subscriptions and API keys</string>
+  <string name="magpie_status_running">Running · 127.0.0.1:3425</string>
+  <string name="magpie_status_running_external">External Magpie detected on 127.0.0.1:3425</string>
+  <string name="magpie_status_starting">Starting gateway…</string>
+  <string name="magpie_status_stopped">Installed · Ready to start</string>
+  <string name="magpie_status_not_installed">Not installed. Downloads the official Linux ARM64 binary (~110 MB) into your Linux environment.</string>
+  <string name="magpie_status_env_required">Install the Linux environment and base tools first to run Magpie locally.</string>
+  <string name="magpie_action_open_linux">Open Linux environment</string>
+  <string name="magpie_action_install">Install Magpie</string>
+  <string name="magpie_action_installing">Installing…</string>
+  <string name="magpie_action_start">Start gateway</string>
+  <string name="magpie_action_starting">Starting…</string>
+  <string name="magpie_action_stop">Stop gateway</string>
+  <string name="magpie_action_stopping">Stopping…</string>
+  <string name="magpie_group_manage">Management</string>
+  <string name="magpie_open_web_title">Open Web UI</string>
+  <string name="magpie_open_web_summary">Configure subscriptions, routing, and usage in browser</string>
+  <string name="magpie_provider_link_title">Eta Model Provider</string>
+  <string name="magpie_provider_link_summary_unlinked">Connect local Magpie and sync models</string>
+  <string name="magpie_provider_link_summary_linked">Connected · %1$d models</string>
+  <string name="magpie_provider_link_summary_disabled">Disabled · %1$d models</string>
+  <string name="magpie_provider_action_connect">Connect</string>
+  <string name="magpie_provider_action_sync">Sync</string>
+  <string name="magpie_provider_syncing">Syncing…</string>
+  <string name="magpie_group_maintenance">Connection &amp; Maintenance</string>
+  <string name="magpie_gateway_url_title">Gateway URL</string>
+  <string name="magpie_copied">Copied to clipboard</string>
+  <string name="magpie_version_title">Version</string>
+  <string name="magpie_version_update_available">v%1$s → v%2$s available</string>
+  <string name="magpie_version_up_to_date">v%1$s · Up to date</string>
+  <string name="magpie_action_check_update">Check</string>
+  <string name="magpie_action_checking">Checking…</string>
+  <string name="magpie_action_update">Update</string>
+  <string name="magpie_logs_title">Gateway logs</string>
+  <string name="magpie_logs_empty">No logs recorded yet.</string>
+  <string name="magpie_rotate_key_title">Reset Web UI key</string>
+  <string name="magpie_rotate_key_confirm_title">Reset Web UI access key?</string>
+  <string name="magpie_rotate_key_confirm_message">Existing browser sessions will need to reopen the Web UI from Eta. If the gateway is running, it will restart automatically.</string>
+  <string name="magpie_rotate_key_action">Reset</string>
+  <string name="magpie_uninstall_title">Uninstall Magpie</string>
+  <string name="magpie_uninstall_confirm_title">Uninstall Magpie?</string>
+  <string name="magpie_uninstall_confirm_message">This removes the Magpie binary from the current Linux environment. Your providers, accounts, and usage history under /workspace/.magpie are preserved.</string>
+  <string name="magpie_uninstall_action">Uninstall</string>
+  <string name="magpie_stage_checking">Checking environment…</string>
+  <string name="magpie_stage_resolving">Fetching latest release…</string>
+  <string name="magpie_stage_downloading">Downloading Magpie…</string>
+  <string name="magpie_stage_downloading_percent">Downloading Magpie %1$d%%</string>
+  <string name="magpie_stage_activating">Installing binary…</string>
+  <string name="magpie_stage_verifying">Verifying installation…</string>
+  <string name="magpie_stage_complete">Installed</string>
+  <string name="magpie_msg_installed">Magpie v%1$s installed</string>
+  <string name="magpie_msg_updated">Updated to Magpie v%1$s</string>
+  <string name="magpie_msg_uninstalled">Magpie uninstalled</string>
+  <string name="magpie_msg_started">Local Magpie gateway started</string>
+  <string name="magpie_msg_stopped">Local Magpie gateway stopped</string>
+  <string name="magpie_msg_key_rotated">Web UI access key updated</string>
+  <string name="magpie_msg_provider_synced">Connected to Magpie (%1$d models)</string>
+  <string name="magpie_msg_provider_created_offline">Magpie provider created. Start the gateway and sync models when ready.</string>
+  <string name="magpie_msg_provider_sync_failed">Magpie provider saved, but syncing models failed.</string>
+  <string name="magpie_msg_check_update_failed">Could not check for Magpie updates</string>
+  <string name="magpie_msg_start_failed">Failed to start local Magpie gateway</string>
+  <string name="magpie_msg_start_exited_early">Magpie exited shortly after start. Check gateway logs for details.</string>
+  <string name="magpie_msg_stop_failed">Failed to stop local Magpie gateway</string>
+  <string name="magpie_msg_open_web_failed">Could not open Magpie Web UI</string>
+  <string name="magpie_msg_install_failed">Installation failed at stage: %1$s</string>
+  <string name="magpie_err_gateway_not_running">Local Magpie gateway is not running. Start it in Linux environment → Magpie.</string>
 </resources>

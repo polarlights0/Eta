@@ -79,9 +79,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.imagegen.ImageGenToolCatalog
-import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
+import io.github.mangi.eta.agent.model.AgentComposerMessageCodec
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.ui.app.LocalAppearanceSettings
+import io.github.mangi.eta.ui.components.chat.composer.ChatSkillInvocationPillRow
+import io.github.mangi.eta.ui.components.chat.composer.buildSentMentionAnnotatedText
 import io.github.mangi.eta.ui.layout.rememberIsWideScreen
 import io.github.mangi.eta.ui.markdown.EditorialLineHeightStyle
 import io.github.mangi.eta.ui.markdown.MarkdownTone
@@ -91,6 +93,8 @@ import io.github.mangi.eta.ui.markdown.StreamingMarkdownState
 import io.github.mangi.eta.ui.markdown.THINKING_LINE_HEIGHT_SP
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
 import io.github.mangi.eta.ui.model.AgentMessageUi
+import io.github.mangi.eta.ui.model.ComposerSentMentionHighlightUi
+import io.github.mangi.eta.ui.model.ComposerSentSkillPillUi
 import io.github.mangi.eta.ui.model.RunTraceMessageUi
 import io.github.mangi.eta.ui.model.SuggestionChipsMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
@@ -285,10 +289,16 @@ internal fun ChatMessageItem(
             onSelectCandidate = { onSelectReplyCandidate(message.id, it) },
             modifier = modifier,
         )
-        is SystemNoticeMessageUi -> if (message.code == SystemNoticeCode.ContextCompaction) {
-            ContextCompactionMarker(message = message, modifier = modifier)
-        } else {
-            AgentMessageBlock(
+        is SystemNoticeMessageUi -> when (message.code) {
+            SystemNoticeCode.ContextCompaction ->
+                ContextCompactionMarker(message = message, modifier = modifier)
+            SystemNoticeCode.ModelRetry ->
+                ModelRetryStandaloneRow(
+                    message = message,
+                    assistantOverlay = assistantOverlay,
+                    modifier = modifier,
+                )
+            else -> AgentMessageBlock(
                 message = AgentMessageUi(
                     id = message.id,
                     content = buildString {
@@ -380,18 +390,46 @@ private fun UserMessageBubble(
         }
     }
     val visiblePrompt = remember(message.content) {
-        AgentFileReferencePromptCodec.parse(message.content)
+        AgentComposerMessageCodec.parse(message.content)
+    }
+    val sentSkills = remember(visiblePrompt.explicitSkills) {
+        visiblePrompt.explicitSkills.map { skill ->
+            ComposerSentSkillPillUi(
+                skillId = skill.skillId,
+                skillName = skill.skillName,
+                description = skill.description,
+                source = skill.source,
+            )
+        }
+    }
+    val sentMentions = remember(visiblePrompt.mentionHighlights) {
+        visiblePrompt.mentionHighlights.map { highlight ->
+            ComposerSentMentionHighlightUi(
+                start = highlight.start,
+                end = highlight.end,
+                label = highlight.label,
+            )
+        }
     }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val overlayBubbleColor = if (isDark) Color(0xFF37393D) else Color(0xFFE5E7EA)
     val imagePreviewer = LocalChatImagePreviewer.current
-    val hasTextBubble = visiblePrompt.references.isNotEmpty() || visiblePrompt.request.isNotBlank()
+    val hasTextBubble = sentSkills.isNotEmpty() || visiblePrompt.request.isNotBlank()
     val canCopy = message.content.isNotBlank()
     val canSelectText = visiblePrompt.request.isNotBlank()
+    val primaryColor = MiuixTheme.colorScheme.primary
+    val formattedRequest = remember(visiblePrompt.request, sentMentions, primaryColor, isDark) {
+        buildSentMentionAnnotatedText(
+            text = visiblePrompt.request,
+            highlights = sentMentions,
+            accentColor = primaryColor,
+            isDark = isDark,
+        )
+    }
     val bubbleContent: @Composable () -> Unit = {
-        if (visiblePrompt.references.isNotEmpty()) {
-            SentFileReferenceFlow(
-                references = visiblePrompt.references,
+        if (sentSkills.isNotEmpty()) {
+            ChatSkillInvocationPillRow(
+                skills = sentSkills,
                 modifier = Modifier.padding(
                     bottom = if (visiblePrompt.request.isNotBlank()) 8.dp else 0.dp,
                 ),
@@ -400,18 +438,22 @@ private fun UserMessageBubble(
         if (visiblePrompt.request.isNotBlank()) {
             // 不在气泡内直接包裹 SelectionContainer，避免长按同时触发 TooltipBox 与系统文本选择工具栏。
             Text(
-                text = visiblePrompt.request,
+                text = formattedRequest,
                 style = MiuixTheme.textStyles.body1.copy(
                     lineHeight = 23.sp,
                     lineHeightStyle = EditorialLineHeightStyle,
                 ),
-                color = MiuixTheme.colorScheme.onSurface,
+                color = if (assistantOverlay) {
+                    MiuixTheme.colorScheme.onSurface
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceContainer
+                },
             )
         }
         if (message.isEdited) {
             Text(
                 text = stringResource(R.string.ui_edited_c36776),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -481,6 +523,7 @@ private fun UserMessageBubble(
             focusable = true,
             enableUserInput = actionsEnabled,
         ) {
+            val maxBubbleWidth = if (assistantOverlay) 248.dp else if (rememberIsWideScreen()) 520.dp else 316.dp
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -495,9 +538,18 @@ private fun UserMessageBubble(
                         previewer = imagePreviewer.takeUnless { assistantOverlay },
                     )
                 }
+                if (visiblePrompt.fileReferences.isNotEmpty()) {
+                    SentFileReferenceFlow(
+                        references = visiblePrompt.fileReferences,
+                        assistantOverlay = assistantOverlay,
+                        overlaySurfaceColor = overlayBubbleColor,
+                        highlightBorder = isEditing && !hasTextBubble,
+                        highlightColor = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.widthIn(max = maxBubbleWidth),
+                    )
+                }
                 if (hasTextBubble) {
                     val bubbleShape = if (assistantOverlay) OverlayUserBubbleShape else UserBubbleShape
-                    val maxBubbleWidth = if (assistantOverlay) 248.dp else if (rememberIsWideScreen()) 520.dp else 316.dp
                     Column(
                         modifier = Modifier
                             .widthIn(max = maxBubbleWidth)
@@ -506,7 +558,7 @@ private fun UserMessageBubble(
                                 color = if (assistantOverlay) {
                                     overlayBubbleColor
                                 } else {
-                                    MiuixTheme.colorScheme.surfaceContainerHigh
+                                    MiuixTheme.colorScheme.surfaceContainer
                                 },
                                 shape = bubbleShape,
                             )
@@ -626,9 +678,11 @@ private fun UserMessageImages(
     }
     // 普通 HashMap 只在点击瞬间或飞行绘制时读取，列表滚动更新坐标不触发任何组合状态写入。
     val itemBounds = remember(messageId) { HashMap<Int, Rect>() }
+    val itemBitmaps = remember(messageId) { HashMap<Int, ImageBitmap>() }
 
     if (single) {
         val bitmap = rememberDataUrlBitmap(images[0]) ?: return
+        itemBitmaps[0] = bitmap
         val rawRatio = bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f)
         val ratio = rawRatio.coerceIn(0.54f, 1.85f)
         val maxW = when {
@@ -659,6 +713,7 @@ private fun UserMessageImages(
                         initialIndex = 0,
                         groupKey = messageId,
                         sourceBoundsProvider = { itemBounds[it] },
+                        placeholderBitmapProvider = { itemBitmaps[it] },
                         sourceCornerRadius = cornerRadius,
                     )
                 }
@@ -694,6 +749,7 @@ private fun UserMessageImages(
     ) {
         images.forEachIndexed { index, dataUrl ->
             val bitmap = rememberDataUrlBitmap(dataUrl) ?: return@forEachIndexed
+            itemBitmaps[index] = bitmap
             UserMessageImageCard(
                 bitmap = bitmap,
                 width = cardW,
@@ -711,6 +767,7 @@ private fun UserMessageImages(
                             initialIndex = index,
                             groupKey = messageId,
                             sourceBoundsProvider = { itemBounds[it] },
+                            placeholderBitmapProvider = { itemBitmaps[it] },
                             sourceCornerRadius = cornerRadius,
                         )
                     }
@@ -1111,7 +1168,7 @@ private fun CandidateSwitcher(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(percent = 50))
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .background(MiuixTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 2.dp),
     ) {
         AnswerActionButton(

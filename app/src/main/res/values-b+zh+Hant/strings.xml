@@ -42,7 +42,6 @@
   <string name="permission_local_network_settings_unavailable">無法開啟設定，請在系統設定中找到 Eta 的應用程式權限，允許「附近的裝置」。</string>
   <string name="settings_language">語言</string>
   <string name="settings_language_system">跟隨系統</string>
-  <string name="app_name">Eta</string>
   <string name="xposed_description">系統級 AI Agent，解鎖 Gemini 與圈選搜尋，整合瀏覽器、終端機與裝置工具。</string>
   <string name="agent_accessibility_label">Eta Agent</string>
   <string name="agent_accessibility_description">讀取畫面內容並執行點按、滑動、文字輸入等操作，協助 Agent 完成任務。</string>
@@ -62,6 +61,8 @@
   <string name="action_pin_conversation">釘選對話</string>
   <string name="action_unpin_conversation">取消釘選</string>
   <string name="action_rename">重新命名</string>
+  <string name="action_copy_conversation_id">複製對話 ID</string>
+  <string name="toast_conversation_id_copied">已複製對話 ID</string>
   <string name="action_done">完成</string>
   <string name="action_add">新增</string>
   <string name="action_remove">移除</string>
@@ -343,7 +344,6 @@
   <string name="ui_eta_system_assistant_003e9b">數位助理應用</string>
   <string name="ui_lsposed_service_is_not_connected_44734d">LSPosed 服務未連線</string>
   <string name="ui_linux_tool_environment_314d22">Linux 工具環境</string>
-  <string name="ui_the_entire_contents_of_memory_md_will_be_deleted_and_83a8ac">將清空所有已儲存的記憶，此操作無法復原。</string>
   <string name="ui_provider_does_not_exist_83cee6">提供商不存在</string>
   <string name="ui_search_in_one_turn_179584">圈選搜尋</string>
   <string name="ui_contextual_usage_d12810">內容用量</string>
@@ -355,10 +355,8 @@
   <string name="ui_allows_the_model_to_call_web_searches_provided_by_th_2f752f">允許模型呼叫 Provider 提供的網頁搜尋</string>
   <string name="ui_allow_reading_of_sensitive_device_information_feaec0">允許讀取敏感裝置資訊</string>
   <string name="ui_about_bed172">關於</string>
-  <string name="ui_after_closing_no_memory_will_be_injected_and_the_mod_db3d23">關閉後暫停讀取與寫入，不刪除現有內容</string>
   <string name="ui_built_in_09ceea">內建</string>
   <string name="ui_built_in_skills_1ceedf">內建</string>
-  <string name="ui_analyze_current_screen_ebf08f">分析目前螢幕</string>
   <string name="ui_delete_3755f5">刪除</string>
   <string name="ui_remove_provider_9f848f">刪除供應商</string>
   <string name="ui_delete_model_cf24da">刪除模型</string>
@@ -372,7 +370,6 @@
   <string name="ui_enable_this_provider_683a76">啟用</string>
   <string name="ui_enable_terminal_file_tools_18bb43">啟用終端機/檔案工具</string>
   <string name="ui_enable_web_browsing_tools_8b6b03">啟用網頁搜尋、讀取與瀏覽器</string>
-  <string name="ui_enable_memory_4b69b7">啟用記憶</string>
   <string name="ui_enable_device_direct_tools_e2d595">啟用裝置直達工具</string>
   <string name="ui_back_to_bottom_32282e">回到底部</string>
   <string name="ui_copy_4edd1d">複製</string>
@@ -393,7 +390,6 @@
   <string name="ui_manually_fill_in_the_display_name_and_model_id_077a7b">手動填寫展示名稱與 Model ID</string>
   <string name="ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117">長按手勢列</string>
   <string name="ui_open_current_browser_58358e">開啟目前瀏覽器</string>
-  <string name="ui_open_wechat_6b2c28">打開微信</string>
   <string name="ui_search_provider_74e049">搜尋供應商</string>
   <string name="ui_search_model_df5586">搜尋模型</string>
   <string name="ui_support_anthropic_claude_official_or_compatible_api_de3f80">支援 Anthropic Claude 官方或相容 API</string>
@@ -406,7 +402,12 @@
   <string name="ui_accessibility_enhancement_tools_8fd257">無障礙服務</string>
   <string name="ui_no_skills_installed_yet_4e960f">尚未安裝任何 Skill</string>
   <string name="ui_replace_user_skills_250e98">取代 Skill？</string>
-  <string name="ui_how_can_i_help_you_e75391">有什麼可以幫你？</string>
+  <string name="home_greeting_early_morning">早安，新的一天開始了</string>
+  <string name="home_greeting_morning">上午好，有事儘管叫我</string>
+  <string name="home_greeting_noon">午安，記得好好歇會兒</string>
+  <string name="home_greeting_afternoon">下午好，想聊什麼都可以</string>
+  <string name="home_greeting_evening">晚上好，辛苦忙了一天</string>
+  <string name="home_greeting_late_night">夜深了，我隨時都在</string>
   <string name="ui_server_side_web_search_ddb8e0">Provider 代管網頁搜尋</string>
   <string name="ui_permissions_560165">權限</string>
   <string name="permissions_group_core">基礎執行</string>
@@ -423,15 +424,11 @@
   <string name="permission_microphone_summary">用於語音輸入與浮窗語音對話</string>
   <string name="permission_app_list_summary">辨識並開啟裝置上已安裝的應用程式</string>
   <string name="ui_permission_health_3048bb">權限管理</string>
-  <string name="ui_check_memory_pressure_2d9600">查看記憶體壓力</string>
-  <string name="ui_core_memory_injection_budget_48b5d5">自動讀取上限</string>
   <string name="ui_model_provider_e8c7f5">模型供應商</string>
   <string name="ui_model_management_183414">模型管理</string>
   <string name="ui_test_connection_10b7d8">測試連線</string>
-  <string name="ui_browse_the_web_da7afb">瀏覽網頁</string>
   <string name="ui_add_custom_model_a5ddc0">新增自訂模型</string>
   <string name="ui_add_attachment_dba9e8">新增附件</string>
-  <string name="ui_clear_all_memory_a43bd3">清空全部記憶？</string>
   <string name="ui_about_github_star_title">原始碼</string>
   <string name="ui_about_github_star_hint">如果 Eta 幫到了你，請在 GitHub 點個 Star，這對我們意義重大</string>
   <string name="ui_about_version_title">版本</string>
@@ -517,6 +514,21 @@
   </plurals>
   <string name="work_collapse">收合工作過程</string>
   <string name="work_expand">展開工作過程</string>
+  <string name="work_retry_countdown">%1$s，%2$d 秒後重試 (%3$d/%4$d)</string>
+  <string name="work_retry_now">%1$s，正在重試 (%2$d/%3$d)</string>
+  <plurals name="work_retry_recovered">
+    <item quantity="other">重試 %d 次後恢復</item>
+  </plurals>
+  <plurals name="work_retry_unrecovered">
+    <item quantity="other">已重試 %d 次</item>
+  </plurals>
+  <string name="work_retry_reason_timeout">請求逾時</string>
+  <string name="work_retry_reason_rate_limit">請求限流</string>
+  <string name="work_retry_reason_overloaded">服務繁忙</string>
+  <string name="work_retry_reason_server">服務異常</string>
+  <string name="work_retry_reason_connection">連線中斷</string>
+  <string name="work_retry_meta_attempt">第 %1$d/%2$d 次</string>
+  <string name="work_retry_meta_backoff">退避 %1$d 秒</string>
   <string name="markdown_code_block">程式碼</string>
   <string name="markdown_alert_note">說明</string>
   <string name="markdown_alert_tip">提示</string>
@@ -568,7 +580,6 @@
   <string name="state_unable_to_read_skill_pack_a53563">無法讀取 Skill 包</string>
   <string name="state_accessibility_permissions_f80103">無障礙服務</string>
   <string name="state_replacement_confirmation_has_expired_please_select_t_fce9f2">替換確認已失效，請重新選擇 ZIP 檔案。</string>
-  <string name="state_core_memory_is_automatically_injected_and_detailed_c_07232b">核心記憶自動注入，詳細內容由模型按需檢索</string>
   <string name="state_model_increments_tool_calls_and_final_results_are_sy_3f2321">模型增量、工具呼叫和最終結果會同步到目前對話</string>
   <string name="state_streaming_events_360e09">串流事件</string>
   <string name="state_used_to_read_recently_opened_applications_and_foregr_73e796">讀取最近開啟的應用程式與前景時長</string>
@@ -688,7 +699,6 @@
   <string name="page_help_me_open_wechat_65c265">幫我打開微信</string>
   <string name="page_hide_bb0e7e">隱藏</string>
   <string name="page_kernelsu_needs_to_enable_metamodule_support_first_5d29de">請先在 KernelSU 中啟用 metamodule 支援</string>
-  <string name="page_leave_it_to_eta_to_finish_3d378f">交給 Eta 完成</string>
   <string name="page_magisk_or_kernelsu_not_detected_ae18c5">未偵測到 Magisk 或 KernelSU</string>
   <string name="page_missing_2fe9b7">缺失</string>
   <string name="page_model_98fd0c">模型</string>
@@ -897,8 +907,6 @@
   <string name="state_ui_natively_bounded_storage_of_last_7_days_of_notif_ca7f01">本機保留最近 7 天，依需求讀取</string>
   <string name="state_ui_model_switching_failed_please_try_again_later_4af439">模型切換失敗，請稍後重試</string>
   <string name="state_ui_system_location_service_is_turned_off_3902e7">系統定位服務已關閉</string>
-  <string name="state_ui_memory_save_failed_1f501e">記憶儲存失敗</string>
-  <string name="state_ui_memory_saved_a2c61c">記憶已儲存</string>
   <string name="state_ui_memory_cleared_b415bb">記憶已清空</string>
   <string name="state_ui_memory_switch_failed_to_save_83b5d6">記憶開關儲存失敗</string>
   <string name="state_ui_memory_clearing_failed_7f0aba">記憶清空失敗</string>
@@ -1090,7 +1098,7 @@
   <string name="skills_choose_zip">選擇 ZIP Skill 包</string>
   <string name="skills_replace_summary">已有使用者 Skill「%1$s」（%2$s）。取代後會覆寫其目前的所有檔案。</string>
   <string name="settings_context_extensions">上下文與擴充</string>
-  <string name="settings_conversation_memory">對話與記憶</string>
+  <string name="settings_conversation_memory">對話</string>
   <string name="settings_extensions">擴充</string>
   <string name="settings_permissions_enhancements">權限與增強</string>
   <string name="settings_llm_providers">LLM 供應商</string>
@@ -1117,7 +1125,6 @@
   <string name="context_compact_action">壓縮上下文</string>
   <string name="settings_auto_compaction">自動壓縮上下文</string>
   <string name="context_usage_description">內容用量：%1$s</string>
-  <string name="memory_budget_summary">每次對話自動攜帶最多 %1$s 字，其餘按需讀取</string>
   <string name="memory_over_limit">已超過 1 MiB 上限，請刪減內容</string>
   <string name="memory_unsaved_changes">尚未儲存的變更</string>
   <string name="memory_saving">儲存中</string>
@@ -1134,7 +1141,8 @@
   <string name="chat_edit_replace_later">傳送後將取代此訊息及其後的內容</string>
   <string name="chat_edit_replace_message">傳送後將取代此訊息</string>
   <string name="chat_eta_working">Eta 正在執行…</string>
-  <string name="chat_input_hint">交給 Eta 完成</string>
+  <string name="chat_input_hint">和 Eta 聊聊</string>
+  <string name="chat_input_reply_hint">回覆 Eta</string>
   <string name="chat_stop">停止</string>
   <string name="chat_send">傳送</string>
   <string name="chat_reasoning_effort">思考強度，目前為 %1$s</string>
@@ -1144,10 +1152,6 @@
   <string name="attachment_folder">資料夾</string>
   <string name="attachment_enter_path">輸入路徑</string>
   <string name="attachment_add">新增</string>
-  <string name="suggestion_analyze_screen_prompt">擷取螢幕畫面並描述目前內容</string>
-  <string name="suggestion_open_wechat_prompt">幫我開啟微信</string>
-  <string name="suggestion_browse_web_prompt">開啟 Agent 瀏覽器，搜尋並摘要今天的重要科技新聞</string>
-  <string name="suggestion_memory_pressure_prompt">讀取 /proc/meminfo 與 /proc/pressure/，重點分析 PSI（Pressure Stall Information）指標，摘要目前的記憶體壓力與系統狀態</string>
   <string name="route_mcp_server_detail">MCP 伺服器</string>
   <string name="mcp_add_server">新增伺服器</string>
   <string name="mcp_group_external_servers">外部伺服器</string>
@@ -1374,9 +1378,6 @@
   <string name="tool_details_expand">展開工具詳情</string>
   <string name="tool_details_collapse">收合工具詳情</string>
   <string name="shared_folders_picker_no_subfolders">此處沒有子資料夾</string>
-  <string name="memory_empty_title">還沒有記憶</string>
-  <string name="memory_mode_preview">預覽</string>
-  <string name="memory_mode_edit">編輯</string>
   <string name="memory_discard">放棄</string>
   <string name="chat_character_input_hint">對%1$s說點什麼…</string>
   <string name="chat_character_typing">%1$s 正在回覆…</string>
@@ -1519,7 +1520,7 @@
   <string name="settings_subagents_summary">獨立上下文的平行委派、模型與執行上限</string>
   <string name="settings_characters_summary">相容酒館生態，支援角色卡與世界書</string>
   <string name="settings_virtual_display_summary">在離屏虛擬顯示中執行 GUI 自動化，不打斷前景</string>
-  <string name="settings_auto_default_assistant_summary">保持所選目標（Eta 或 Gemini）為預設助理，防止被重設</string>
+  <string name="settings_auto_default_assistant_summary">防止所選預設助理被系統重設</string>
   <string name="settings_enforce_accessibility_summary">防止系統背景回收或自動關閉無障礙服務</string>
   <string name="project_section_title">專案</string>
   <string name="project_create">新建專案</string>
@@ -1673,4 +1674,77 @@
   <string name="input_optimize_error_thinking_only">模型只回傳了思考過程，請重試或換一個模型。</string>
   <string name="input_optimize_error_unchanged">模型沒有做出任何改動，請重試或換一個模型。</string>
 
+
+  <!-- 本機 Magpie 閘道 -->
+  <string name="magpie_title">Magpie 本機閘道</string>
+  <string name="magpie_entry_summary">於本機彙整多帳號訂閱與 API，支援自動容錯轉移</string>
+  <string name="magpie_provider_shortcut_title">Magpie 本機閘道</string>
+  <string name="magpie_provider_shortcut_summary_running">執行中 · 127.0.0.1:3425</string>
+  <string name="magpie_provider_shortcut_summary_stopped">已安裝 · 未執行</string>
+  <string name="magpie_provider_shortcut_summary_idle">於手機本機執行 Magpie，彙整訂閱池與 API 金鑰</string>
+  <string name="magpie_status_running">執行中 · 127.0.0.1:3425</string>
+  <string name="magpie_status_running_external">偵測到外部 Magpie 正在 127.0.0.1:3425 執行</string>
+  <string name="magpie_status_starting">正在啟動閘道…</string>
+  <string name="magpie_status_stopped">已安裝 · 隨時可啟動</string>
+  <string name="magpie_status_not_installed">尚未安裝。將下載官方 Linux ARM64 靜態二進位檔（約 110 MB）至目前 Linux 環境。</string>
+  <string name="magpie_status_env_required">請先安裝 Linux 基礎環境與基礎工具，再於本機執行 Magpie。</string>
+  <string name="magpie_action_open_linux">前往 Linux 環境</string>
+  <string name="magpie_action_install">安裝 Magpie</string>
+  <string name="magpie_action_installing">正在安裝…</string>
+  <string name="magpie_action_start">啟動閘道</string>
+  <string name="magpie_action_starting">正在啟動…</string>
+  <string name="magpie_action_stop">停止閘道</string>
+  <string name="magpie_action_stopping">正在停止…</string>
+  <string name="magpie_group_manage">管理</string>
+  <string name="magpie_open_web_title">開啟管理頁</string>
+  <string name="magpie_open_web_summary">於瀏覽器設定訂閱、路由與用量</string>
+  <string name="magpie_provider_link_title">模型供應商</string>
+  <string name="magpie_provider_link_summary_unlinked">一鍵接入本機 Magpie 並同步模型</string>
+  <string name="magpie_provider_link_summary_linked">已接入 · %1$d 個模型</string>
+  <string name="magpie_provider_link_summary_disabled">已停用 · %1$d 個模型</string>
+  <string name="magpie_provider_action_connect">接入</string>
+  <string name="magpie_provider_action_sync">同步</string>
+  <string name="magpie_provider_syncing">同步中…</string>
+  <string name="magpie_group_maintenance">連線與維護</string>
+  <string name="magpie_gateway_url_title">閘道位址</string>
+  <string name="magpie_copied">已複製到剪貼簿</string>
+  <string name="magpie_version_title">版本更新</string>
+  <string name="magpie_version_update_available">可升級：v%1$s → v%2$s</string>
+  <string name="magpie_version_up_to_date">v%1$s · 已是最新</string>
+  <string name="magpie_action_check_update">檢查更新</string>
+  <string name="magpie_action_checking">檢查中…</string>
+  <string name="magpie_action_update">升級</string>
+  <string name="magpie_logs_title">執行日誌</string>
+  <string name="magpie_logs_empty">尚無可檢視的執行日誌。</string>
+  <string name="magpie_rotate_key_title">重設管理頁金鑰</string>
+  <string name="magpie_rotate_key_confirm_title">重設管理頁存取金鑰？</string>
+  <string name="magpie_rotate_key_confirm_message">舊瀏覽器工作階段需從 Eta 重新開啟管理頁。若閘道正在執行，將自動重啟以使新金鑰生效。</string>
+  <string name="magpie_rotate_key_action">重設</string>
+  <string name="magpie_uninstall_title">解除安裝 Magpie</string>
+  <string name="magpie_uninstall_confirm_title">解除安裝 Magpie？</string>
+  <string name="magpie_uninstall_confirm_message">將從目前 Linux 環境移除 Magpie 二進位檔與啟動指令碼。/workspace/.magpie 中的供應商、帳號與用量記錄會被保留。</string>
+  <string name="magpie_uninstall_action">解除安裝</string>
+  <string name="magpie_stage_checking">正在檢查環境…</string>
+  <string name="magpie_stage_resolving">正在取得最新版本…</string>
+  <string name="magpie_stage_downloading">正在下載 Magpie…</string>
+  <string name="magpie_stage_downloading_percent">正在下載 Magpie %1$d%%</string>
+  <string name="magpie_stage_activating">正在安裝二進位檔…</string>
+  <string name="magpie_stage_verifying">正在驗證安裝…</string>
+  <string name="magpie_stage_complete">安裝完成</string>
+  <string name="magpie_msg_installed">已安裝 Magpie v%1$s</string>
+  <string name="magpie_msg_updated">已升級至 Magpie v%1$s</string>
+  <string name="magpie_msg_uninstalled">已解除安裝 Magpie</string>
+  <string name="magpie_msg_started">本機 Magpie 閘道已啟動</string>
+  <string name="magpie_msg_stopped">本機 Magpie 閘道已停止</string>
+  <string name="magpie_msg_key_rotated">已重設管理頁存取金鑰</string>
+  <string name="magpie_msg_provider_synced">已接入 Magpie（同步 %1$d 個模型）</string>
+  <string name="magpie_msg_provider_created_offline">已建立 Magpie 供應商，啟動閘道後可隨時同步模型。</string>
+  <string name="magpie_msg_provider_sync_failed">已儲存 Magpie 供應商，但拉取模型目錄失敗。</string>
+  <string name="magpie_msg_check_update_failed">檢查 Magpie 更新失敗</string>
+  <string name="magpie_msg_start_failed">啟動本機 Magpie 閘道失敗</string>
+  <string name="magpie_msg_start_exited_early">Magpie 啟動後提前結束，請檢視執行日誌排查原因。</string>
+  <string name="magpie_msg_stop_failed">停止本機 Magpie 閘道失敗</string>
+  <string name="magpie_msg_open_web_failed">無法開啟 Magpie 管理頁</string>
+  <string name="magpie_msg_install_failed">安裝失敗：%1$s</string>
+  <string name="magpie_err_gateway_not_running">本機 Magpie 閘道未執行，請於 Linux 工具環境 → Magpie 中啟動。</string>
 </resources>

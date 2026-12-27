@@ -3,6 +3,8 @@ package io.github.mangi.eta.ui.app
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +66,7 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.device.BoundedRootCommandExecutor
 import io.github.mangi.eta.agent.device.DeviceLocationProvider
 import io.github.mangi.eta.agent.device.RootAccess
+import io.github.mangi.eta.agent.terminal.shellQuote
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskDetailScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTaskEditorScreen
 import io.github.mangi.eta.ui.screens.scheduled.ScheduledTasksScreen
@@ -127,6 +131,7 @@ import io.github.mangi.eta.ui.screens.skills.AgentSkillsScreen
 import io.github.mangi.eta.ui.screens.subagent.SubagentSettingsScreen
 import io.github.mangi.eta.ui.screens.terminal.LinuxEnvironmentScreen
 import io.github.mangi.eta.ui.screens.terminal.LinuxFilesScreen
+import io.github.mangi.eta.ui.screens.terminal.LocalMagpieScreen
 import io.github.mangi.eta.ui.screens.terminal.SharedFoldersScreen
 import io.github.mangi.eta.ui.screens.terminal.TerminalEntryScreen
 import io.github.mangi.eta.ui.screens.terminal.WorkspaceScreen
@@ -505,6 +510,41 @@ fun AgentAppRoot(
         context.startActivity(AgentBrowserActivity.createIntent(context, sessionKey))
     }
 
+    fun copyConversationId(conversationId: String) {
+        val id = conversationId.trim()
+        if (id.isEmpty()) return
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("conversation_id", id))
+        Toast.makeText(
+            context,
+            resources.getString(R.string.toast_conversation_id_copied),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    SideEffect {
+        agentState.composerHostBridge = AgentAppState.ComposerHostBridge(
+            onOpenTerminal = { openTerminal(agentState.currentConversationProject) },
+            onOpenBrowser = { openConversationBrowser() },
+            onExportCurrentConversation = {
+                val currentId = agentState.conversationPaneState.selectedConversationId
+                    ?: return@ComposerHostBridge
+                val conversation = agentState.conversationPaneState.conversations
+                    .firstOrNull { it.id == currentId } ?: return@ComposerHostBridge
+                conversationExportTarget = conversation
+                conversationExportLauncher.launch(
+                    ConversationMarkdownExporter.defaultFileName(
+                        title = conversation.title.ifBlank { conversation.preview },
+                        fallback = resources.getString(R.string.conversation_export_default_name),
+                    ),
+                )
+            },
+        )
+    }
+    DisposableEffect(agentState) {
+        onDispose { agentState.composerHostBridge = AgentAppState.ComposerHostBridge() }
+    }
+
     @Composable
     fun RoutedShell(
         route: AppRoute,
@@ -542,6 +582,9 @@ fun AgentAppRoot(
                         fallback = resources.getString(R.string.conversation_export_default_name),
                     ),
                 )
+            },
+            onConversationCopyId = { conversation ->
+                copyConversationId(conversation.id)
             },
             onConversationDelete = { conversation ->
                 conversationDeleteTarget = conversation
@@ -827,11 +870,13 @@ fun AgentAppRoot(
                                 "background" -> {
                                     if (RootAccess.isGranted && Build.MANUFACTURER.lowercase() in setOf("oppo", "realme", "oneplus")) {
                                         uiScope.launch(Dispatchers.IO) {
+                                            val title = shellQuote(resources.getString(R.string.app_name))
+                                            val pkgName = shellQuote(context.packageName)
                                             BoundedRootCommandExecutor(AndroidAgentLogger).use {
                                                 it.execute(
                                                     "am start --user current -n " +
                                                         "com.oplus.battery/com.oplus.powermanager.fuelgaue.PowerControlActivity " +
-                                                        "--es title Eta --es pkgName io.github.mangi.eta --es drainType APP",
+                                                        "--es title $title --es pkgName $pkgName --es drainType APP",
                                                 )
                                             }
                                         }
@@ -967,6 +1012,13 @@ fun AgentAppRoot(
         }
         secondaryEntry<AppRoute.LinuxEnvironment>(swipeDismiss, showTopBarBackButton) {
             LinuxEnvironmentScreen(
+                context = context,
+                onNavigate = onPush,
+                onBack = onPop,
+            )
+        }
+        secondaryEntry<AppRoute.LocalMagpie>(swipeDismiss, showTopBarBackButton) {
+            LocalMagpieScreen(
                 context = context,
                 onNavigate = onPush,
                 onBack = onPop,
@@ -1908,6 +1960,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.DataBackup,
     AppRoute.Memory,
     AppRoute.LinuxEnvironment,
+    AppRoute.LocalMagpie,
     AppRoute.SharedFolders,
     is AppRoute.LinuxFiles,
     AppRoute.ModelProviders,

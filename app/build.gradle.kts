@@ -1,3 +1,6 @@
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,15 +8,38 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val releaseStoreFile = System.getenv("ETA_RELEASE_STORE_FILE")
-val releaseStorePassword = System.getenv("ETA_RELEASE_STORE_PASSWORD")
-val releaseKeyAlias = System.getenv("ETA_RELEASE_KEY_ALIAS")
-val releaseKeyPassword = System.getenv("ETA_RELEASE_KEY_PASSWORD")
+val localProperties = Properties().apply {
+    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+        .asText
+        .orNull
+        ?.let { load(StringReader(it)) }
+}
+
+val versionProperties = Properties().apply {
+    val content = providers.fileContents(rootProject.layout.projectDirectory.file("version.properties"))
+        .asText
+        .orNull
+        ?: error("缺少根目录 version.properties")
+    load(StringReader(content))
+}
+val appVersionCode = versionProperties.getProperty("versionCode")?.trim()?.toIntOrNull()
+    ?: error("version.properties 缺少有效的整数 versionCode")
+val appVersionName = versionProperties.getProperty("versionName")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: error("version.properties 缺少有效的 versionName")
+
+fun signingOption(name: String): String? =
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingOption("ETA_RELEASE_STORE_FILE")
+val releaseStorePassword = signingOption("ETA_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingOption("ETA_RELEASE_KEY_ALIAS")
+val releaseKeyPassword = signingOption("ETA_RELEASE_KEY_PASSWORD")
 val hasReleaseSigning = listOf(
     releaseStoreFile,
     releaseStorePassword,
     releaseKeyAlias,
-    releaseKeyPassword
+    releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
 
 java {
@@ -42,10 +68,9 @@ android {
         applicationId = "io.github.mangi.eta"
         minSdk = 34
         targetSdk = 37
-        // versionCode 规则：yyyyMMdd + 两位当日序号（01 起），发版时随 versionName 一起手动递增。
-        versionCode = 2026122403
-        versionName = "4.0.2-二改"
-
+        // 版本号维护在根目录 version.properties，单独提交版本号更新不触发 main 分支 CI 构建。
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         ndk {
             // 同时过滤本地与依赖 AAR 的原生库，确保 APK 仅包含 ARM64。
@@ -55,8 +80,11 @@ android {
 
     signingConfigs {
         if (hasReleaseSigning) {
+            val rawStorePath = requireNotNull(releaseStoreFile)
+            val resolvedStoreFile = file(rawStorePath).takeIf { it.exists() }
+                ?: rootProject.file(rawStorePath)
             create("release") {
-                storeFile = file(requireNotNull(releaseStoreFile))
+                storeFile = resolvedStoreFile
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
@@ -66,8 +94,11 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
             // 版本名带构建类型标记，设置页与 APK 文件名据此区分 Debug 包
             versionNameSuffix = "-debug" + buildMetadataSuffix
+            // CI 或本地提供发布证书时复用固定签名，确保 Debug 包可连续覆盖安装
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             isPseudoLocalesEnabled = true
         }
